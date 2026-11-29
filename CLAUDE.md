@@ -155,7 +155,10 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   Tunai) di config `bankGaji` ({KUNCI: {nama, sumber}}) → dipakai `gaji.sumberBank` (tabel status kas Gaji Bulan Ini & Depan)
   dan jadi pilihan berikutnya; nama bank ditulis apa adanya di GBD; `pegawaibaru.tambahBankKeTabel` menambah
   `+SUMIF(<rentang bank>;"<bank>";<rentang THP>)` ke KEBUTUHAN baris sumbernya di tabel TOTAL TRANSFER PER REKENING GAJI BULAN
-  DEPAN & GAJI BULAN INI (pola BSI di baris MANDIRI; Kas Tunai = baris CASH; galat → dikembalikan). Lalu tindak lanjut
+  DEPAN & GAJI BULAN INI (pola BSI di baris MANDIRI; Kas Tunai = baris CASH; galat → dikembalikan). Dompet digital (DANA,
+  OVO, …) didaftarkan lewat opsi yang sama; nomor akun boleh nomor HP (`normalRekening`: karakter format tak terlihat \p{Cf}
+  — mis. U+202C dari salinan WhatsApp — spasi/titik/"-"/kurung dibuang, "+62…" → "0…"; tetap 5–20 digit, ditulis RAW sebagai
+  teks). Lalu tindak lanjut
   (`src/pegawaibaru.js`, tiap langkah berdiri sendiri & dilaporkan): (1) KASBON: baris "Kasbon Gaji <panggilan>" setelah baris
   terakhir (rumus B/C/H/I disalin), IMPORTRANGE D2/E2 diperpanjang, GBD POTONGAN KASBON = `=KASBON!C{k}`; (2) PROYEKSI BIAYA
   kolom START <bulan depan> outletnya (E MAUMBI / K PERKAMIL = sumber KEBUTUHAN AWAL BULAN DEPAN) menjumlah sel pegawai satu

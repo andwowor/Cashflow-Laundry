@@ -80,6 +80,17 @@ const MAX_NOMINAL = 1e10;
 
 const { httpError, angka, norm } = gaji;
 const teks = (v) => String(v == null ? "" : v).trim();
+// Karakter format tak terlihat (mis. U+202C yang ikut tersalin dari WhatsApp/kontak HP) dibuang dari isian formulir.
+const tanpaTakTerlihat = (v) => String(v == null ? "" : v).replace(/\p{Cf}/gu, "");
+/**
+ * Nomor akun gaji: nomor rekening bank ATAU nomor HP dompet digital (DANA, OVO, …). Spasi, titik, "-", kurung dan karakter
+ * tak terlihat dibuang; awalan +62 nomor HP ditulis 0 (mis. "+62 812-3456-7890" → "081234567890").
+ */
+function normalRekening(v) {
+  let s = tanpaTakTerlihat(v).replace(/[\s.\-()]/g, "");
+  if (/^\+62\d/.test(s)) s = "0" + s.slice(3);
+  return s;
+}
 function colLetter(i) {
   let n = i + 1, s = "";
   while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
@@ -601,11 +612,11 @@ function aturNominalThr(body) {
 function tambahPegawai(body) {
   return eksklusif(async () => {
     const b = body || {};
-    const nama = teks(b.nama).replace(/\s+/g, " ");
-    const panggilan = teks(b.panggilan).replace(/\s+/g, " ") || nama;
+    const nama = teks(tanpaTakTerlihat(b.nama)).replace(/\s+/g, " ");
+    const panggilan = teks(tanpaTakTerlihat(b.panggilan)).replace(/\s+/g, " ") || nama;
     const outlet = norm(b.outlet);
     let bank = norm(b.bank);
-    const rekening = teks(b.rekening).replace(/[\s.-]/g, "");
+    const rekening = normalRekening(b.rekening);
     const gp = parseNominal(b.gajiPokok);
     const tanggalMasuk = teks(b.tanggalMasuk);
     const agama = AGAMA_PILIHAN.find((x) => norm(x) === norm(b.agama)) || "";
@@ -618,9 +629,9 @@ function tambahPegawai(body) {
     const kustom = gaji.bankKustom();
     let bankTulis;
     let bankBaru = null;
-    if (bank === "__BARU" || teks(b.bankBaru)) {
-      const namaBank = teks(b.bankBaru).replace(/\s+/g, " ");
-      if (!/^[A-Za-z0-9][A-Za-z0-9 .&'-]{1,29}$/.test(namaBank)) throw httpError(400, "Nama bank baru 2–30 huruf/angka, mis. BTN atau Bank SulutGo.");
+    if (bank === "__BARU" || teks(tanpaTakTerlihat(b.bankBaru))) {
+      const namaBank = teks(tanpaTakTerlihat(b.bankBaru)).replace(/\s+/g, " ");
+      if (!/^[A-Za-z0-9][A-Za-z0-9 .&'-]{1,29}$/.test(namaBank)) throw httpError(400, "Nama bank / dompet digital baru 2–30 huruf/angka, mis. BTN, DANA, atau OVO.");
       const kb = norm(namaBank);
       if (BANK_BOLEH.includes(kb) || gaji.SUMBER_BANK[kb] || kustom[kb]) throw httpError(409, `Bank "${namaBank}" sudah ada di pilihan — pilih dari daftar.`);
       const sumberBank = norm(b.sumberBank);
@@ -633,9 +644,11 @@ function tambahPegawai(body) {
     } else if (kustom[bank]) {
       bankTulis = kustom[bank].nama;
     } else {
-      throw httpError(400, `Pilih gaji bank dari daftar, atau "Bank lain" untuk menambah bank baru.`);
+      throw httpError(400, `Pilih gaji bank dari daftar, atau "Bank / dompet digital lain" untuk menambah yang baru.`);
     }
-    if (bank !== "CASH" && !/^\d{5,20}$/.test(rekening)) throw httpError(400, "Nomor akun bank harus angka (5–20 digit).");
+    if (bank !== "CASH" && !/^\d{5,20}$/.test(rekening)) {
+      throw httpError(400, "Nomor akun harus angka 5–20 digit: nomor rekening bank, atau nomor HP untuk dompet digital (mis. 081234567890).");
+    }
     if (gp == null || Number.isNaN(gp) || gp < 0) throw httpError(400, "Gaji pokok harus angka 0 atau lebih, mis. 1.500.000");
     if (gp >= MAX_NOMINAL) throw httpError(400, "Gaji pokok terlalu besar.");
 
@@ -921,6 +934,6 @@ function ubahStatus(body) {
 
 module.exports = {
   load, ubah, aturNominalThr, tambahPegawai, ubahStatus, isiThrOtomatis, infoGajian, prosesThr, hariKerjaSampai, hariKerjaSebelum, kurangSetahun, tglKeIso,
-  gajianThrBerikutnya, AGAMA_PILIHAN,
+  gajianThrBerikutnya, AGAMA_PILIHAN, normalRekening,
   BULAN_IDUL_FITRI, NOMINAL_THR_BAWAAN, TARIF_HARIAN_BERHENTI,
 };

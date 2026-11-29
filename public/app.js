@@ -4817,7 +4817,7 @@ function gjdRender() {
     .join("");
   const bankDipilih = $("#gjd-bank").value;
   $("#gjd-bank").innerHTML = (d.bankPilihan || []).map((b) => `<option value="${escapeHtml(b.nilai)}">${escapeHtml(b.label)}</option>`).join("") +
-    '<option value="__BARU">➕ Bank lain…</option>';
+    '<option value="__BARU">➕ Bank / dompet digital lain…</option>';
   if (bankDipilih && [...$("#gjd-bank").options].some((o) => o.value === bankDipilih)) $("#gjd-bank").value = bankDipilih;
   const sumberDipilih = $("#gjd-bank-sumber").value;
   $("#gjd-bank-sumber").innerHTML = '<option value="">— pilih —</option>' + (d.sumberPilihan || []).map((x) => `<option value="${x.kode}">${escapeHtml(x.label)}</option>`).join("");
@@ -4937,20 +4937,22 @@ async function gjdSimpanStatus(baris, aktif) {
 
 async function gjdTambahPegawai() {
   const out = $("#gjd-tambah-hasil");
-  const nama = $("#gjd-nama").value.trim();
-  const panggilan = $("#gjd-panggilan").value.trim();
+  // Karakter tak terlihat (mis. dari salinan WhatsApp/kontak HP) dibuang dari isian.
+  const bersih = (sel) => $(sel).value.replace(/\p{Cf}/gu, "").trim();
+  const nama = bersih("#gjd-nama");
+  const panggilan = bersih("#gjd-panggilan");
   const outlet = $("#gjd-outlet").value;
   const tanggalMasuk = $("#gjd-masuk").value;
   const agama = $("#gjd-agama").value;
   const bank = $("#gjd-bank").value;
-  const bankBaru = bank === "__BARU" ? $("#gjd-bank-baru").value.trim() : "";
+  const bankBaru = bank === "__BARU" ? bersih("#gjd-bank-baru") : "";
   const sumberBank = bank === "__BARU" ? $("#gjd-bank-sumber").value : "";
-  const rekening = $("#gjd-rek").value.trim();
+  const rekening = bersih("#gjd-rek");
   const gajiPokok = $("#gjd-gaji").value.replace(/\D/g, "");
   if (!nama) return showLog(out, "✘ Isi nama pegawai.", true);
-  if (bank === "__BARU" && !bankBaru) return showLog(out, "✘ Isi nama bank baru.", true);
+  if (bank === "__BARU" && !bankBaru) return showLog(out, "✘ Isi nama bank / dompet digital baru.", true);
   if (bank === "__BARU" && !sumberBank) return showLog(out, "✘ Pilih dari kas mana gaji bank baru ini dibayar.", true);
-  if (bank !== "CASH" && !rekening) return showLog(out, "✘ Isi nomor akun bank.", true);
+  if (bank !== "CASH" && !rekening) return showLog(out, "✘ Isi nomor akun bank, atau nomor HP untuk dompet digital.", true);
   if (!gajiPokok) return showLog(out, "✘ Isi gaji pokok.", true);
   if (!outlet) return showLog(out, "✘ Pilih outlet pegawai.", true);
   if (!tanggalMasuk) return showLog(out, "✘ Isi tanggal masuk pegawai.", true);
