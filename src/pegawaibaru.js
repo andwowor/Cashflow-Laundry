@@ -476,10 +476,50 @@ async function sinkronGajiBulanIni(id, opsi = {}) {
   return hasil;
 }
 
+// ---------------------------------------------------------------- TOTAL TRANSFER PER REKENING: bank tambahan
+
+const BARIS_SUMBER = { BRI: ["BRI"], BNI: ["BNI"], BCA: ["BCA"], MANDIRI: ["MANDIRI"], TUNAI: ["CASH", "KAS TUNAI", "TUNAI"] };
+
+/**
+ * Gaji lewat bank tambahan (mis. "Bank SulutGo" dibayar dari BRI) ikut dijumlah di baris rekening sumbernya pada tabel
+ * TOTAL TRANSFER PER REKENING di bawah tabel pegawai (sheet GAJI BULAN DEPAN / GAJI BULAN INI): kolom KEBUTUHAN baris itu
+ * diberi suku +SUMIF(<rentang bank>;"<bank>";<rentang THP>) dengan rentang yang sama dengan SUMIF yang sudah ada — pola
+ * yang sama dengan BSI di baris MANDIRI GAJI BULAN INI. Rumus yang galat dikembalikan.
+ */
+async function tambahBankKeTabel(id, sheet, bank, sumber) {
+  const meta = await getSheetTitles(id);
+  if (!meta.sheets.includes(sheet)) return { sheet, dilewati: `Sheet ${sheet} tidak ditemukan.` };
+  const grid = await readRange(id, `'${sheet}'!A1:Z80`, "FORMULA");
+  const iNama = kolomIndex(grid[0] || [], ["PEGAWAI"]);
+  const akhir = barisAkhir(grid, iNama < 0 ? 0 : iNama);
+  const label = BARIS_SUMBER[norm(sumber)];
+  if (!label) throw new Error(`Sumber pembayaran "${sumber}" tidak dikenal.`);
+  for (let r = akhir + 1; r <= grid.length; r++) {
+    const row = grid[r - 1] || [];
+    if (!label.includes(norm(row[0]))) continue;
+    const c = row.findIndex((f) => /^=.*SUMIF\(/i.test(teks(f)));
+    if (c < 0) continue;
+    const f = teks(row[c]);
+    const sel = `${colLetter(c)}${r}`;
+    if (f.toUpperCase().includes(`"${norm(bank)}"`)) return { sheet, sel, sudahAda: true };
+    const m = f.match(/SUMIF\(\s*(\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+)\s*([;,])\s*[^;,()]+\s*[;,]\s*(\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+)\s*\)/i);
+    if (!m) throw new Error(`rumus ${sheet}!${sel} tidak berpola SUMIF(rentang bank; bank; rentang THP).`);
+    const baru = `${f}+SUMIF(${m[1]}${m[2]}"${bank.replace(/"/g, "")}"${m[2]}${m[3]})`;
+    await batchWrite(id, [{ range: `'${sheet}'!${sel}`, values: [[baru]] }]);
+    const cek = teks(((await readRange(id, `'${sheet}'!${sel}`, "FORMATTED_VALUE"))[0] || [])[0]);
+    if (/^#/.test(cek)) {
+      await batchWrite(id, [{ range: `'${sheet}'!${sel}`, values: [[f]] }]);
+      throw new Error(`rumus ${sheet}!${sel} galat setelah diubah — dikembalikan.`);
+    }
+    return { sheet, sel, label: teks(row[0]) };
+  }
+  return { sheet, dilewati: `Baris ${label[0]} tidak ditemukan di tabel TOTAL TRANSFER PER REKENING sheet ${sheet}.` };
+}
+
 /** Lupakan cache sinkron (mis. setelah tambah pegawai) agar pemeriksaan berikutnya membaca ulang. */
 const lupakanCache = (id) => cacheSinkron.delete(id);
 
 module.exports = {
-  tambahKeProyeksi, tambahBarisKasbon, tambahKeGajiBulanIni, sinkronGajiBulanIni, lupakanCache,
+  tambahKeProyeksi, tambahBarisKasbon, tambahKeGajiBulanIni, sinkronGajiBulanIni, lupakanCache, tambahBankKeTabel,
   sisipkanSuku, perpanjangRentangImport, kelompokOutlet, idDariLink,
 };

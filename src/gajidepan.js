@@ -62,6 +62,18 @@ const EDITABLE = {
 };
 const LABEL = { gajiPokok: "Gaji pokok", tunjanganLain: "Tunjangan lain", potKetidakhadiran: "Potongan ketidakhadiran", potLain: "Potongan lain-lain" };
 const BANK_BOLEH = ["BCA", "BRI", "BNI", "MANDIRI", "BSI", "CASH"];
+const SUMBER_BOLEH = ["BRI", "BNI", "BCA", "MANDIRI", "TUNAI"];
+/** Pilihan gaji bank di formulir: bank bawaan + bank tambahan (config bankGaji) beserta sumber pembayarannya. */
+function pilihanBank() {
+  const bawaan = BANK_BOLEH.map((b) => ({
+    nilai: b, nama: b === "MANDIRI" ? "Mandiri" : b, sumber: gaji.SUMBER_BANK[b],
+    label: b === "BSI" ? "BSI (dibayar dari Mandiri)" : b === "CASH" ? "CASH (kas tunai)" : b === "MANDIRI" ? "Mandiri" : b,
+  }));
+  const kustom = Object.entries(gaji.bankKustom()).map(([k, v]) => ({
+    nilai: k, nama: v.nama, sumber: v.sumber, tambahan: true, label: `${v.nama} (dibayar dari ${gaji.SUMBER_LABEL[v.sumber] || v.sumber})`,
+  }));
+  return bawaan.concat(kustom.sort((a, b) => a.nama.localeCompare(b.nama, "id")));
+}
 const OUTLET_BOLEH = ["MAUMBI", "PERKAMIL", "LAINNYA"];
 const AGAMA_PILIHAN = ["Islam", "Kristen Protestan", "Katolik", "Hindu", "Buddha", "Konghucu"];
 const MAX_NOMINAL = 1e10;
@@ -489,7 +501,8 @@ async function load() {
     bulanBerjalan: kunciBulan(bulanSpreadsheet(meta.title)),
     hariIni: hariIniIso(),
     tarifHarianBerhenti: TARIF_HARIAN_BERHENTI,
-    bankPilihan: BANK_BOLEH,
+    bankPilihan: pilihanBank(),
+    sumberPilihan: SUMBER_BOLEH.map((k) => ({ kode: k, label: gaji.SUMBER_LABEL[k] })),
     outletPilihan: OUTLET_BOLEH,
     agamaPilihan: AGAMA_PILIHAN,
     pegawai,
@@ -591,7 +604,7 @@ function tambahPegawai(body) {
     const nama = teks(b.nama).replace(/\s+/g, " ");
     const panggilan = teks(b.panggilan).replace(/\s+/g, " ") || nama;
     const outlet = norm(b.outlet);
-    const bank = norm(b.bank);
+    let bank = norm(b.bank);
     const rekening = teks(b.rekening).replace(/[\s.-]/g, "");
     const gp = parseNominal(b.gajiPokok);
     const tanggalMasuk = teks(b.tanggalMasuk);
@@ -601,7 +614,27 @@ function tambahPegawai(body) {
     if (!agama) throw httpError(400, `Pilih agama pegawai: ${AGAMA_PILIHAN.join(", ")}.`);
     if (panggilan.length > 60) throw httpError(400, "Nama panggilan maks. 60 huruf.");
     if (!OUTLET_BOLEH.includes(outlet)) throw httpError(400, "Pilih outlet pegawai: MAUMBI, PERKAMIL, atau Lainnya.");
-    if (!BANK_BOLEH.includes(bank)) throw httpError(400, `Pilih gaji bank: ${BANK_BOLEH.join(", ")}.`);
+    // Gaji bank: bawaan, bank tambahan yang sudah terdaftar, atau bank baru + rekening/kas sumber pembayarannya.
+    const kustom = gaji.bankKustom();
+    let bankTulis;
+    let bankBaru = null;
+    if (bank === "__BARU" || teks(b.bankBaru)) {
+      const namaBank = teks(b.bankBaru).replace(/\s+/g, " ");
+      if (!/^[A-Za-z0-9][A-Za-z0-9 .&'-]{1,29}$/.test(namaBank)) throw httpError(400, "Nama bank baru 2–30 huruf/angka, mis. BTN atau Bank SulutGo.");
+      const kb = norm(namaBank);
+      if (BANK_BOLEH.includes(kb) || gaji.SUMBER_BANK[kb] || kustom[kb]) throw httpError(409, `Bank "${namaBank}" sudah ada di pilihan — pilih dari daftar.`);
+      const sumberBank = norm(b.sumberBank);
+      if (!SUMBER_BOLEH.includes(sumberBank)) throw httpError(400, "Pilih dari kas mana gaji bank baru ini dibayar: BRI, BNI, BCA, Mandiri, atau Kas Tunai.");
+      bankBaru = { kunci: kb, nama: namaBank, sumber: sumberBank };
+      bank = kb;
+      bankTulis = namaBank;
+    } else if (BANK_BOLEH.includes(bank)) {
+      bankTulis = bank === "MANDIRI" ? "Mandiri" : bank;
+    } else if (kustom[bank]) {
+      bankTulis = kustom[bank].nama;
+    } else {
+      throw httpError(400, `Pilih gaji bank dari daftar, atau "Bank lain" untuk menambah bank baru.`);
+    }
     if (bank !== "CASH" && !/^\d{5,20}$/.test(rekening)) throw httpError(400, "Nomor akun bank harus angka (5–20 digit).");
     if (gp == null || Number.isNaN(gp) || gp < 0) throw httpError(400, "Gaji pokok harus angka 0 atau lebih, mis. 1.500.000");
     if (gp >= MAX_NOMINAL) throw httpError(400, "Gaji pokok terlalu besar.");
@@ -648,12 +681,15 @@ function tambahPegawai(body) {
     await batchUpdateRequests(id, req);
     await tulisRaw(id, [
       { range: `'${SHEET}'!${colLetter(ix.nama)}${baru}`, values: [[nama]] },
-      { range: `'${SHEET}'!${colLetter(ix.bank)}${baru}`, values: [[bank === "MANDIRI" ? "Mandiri" : bank]] },
+      { range: `'${SHEET}'!${colLetter(ix.bank)}${baru}`, values: [[bankTulis]] },
       { range: `'${SHEET}'!${colLetter(ix.rek)}${baru}`, values: [[rekening]] },
       { range: `'${SHEET}'!${colLetter(ix.gaji)}${baru}`, values: [[gp]] },
     ].concat(potonganMasuk > 0 ? [{ range: `'${SHEET}'!${colLetter(ix.pot)}${baru}`, values: [[potonganMasuk]] }] : []));
     const cm = cfg.getStoredConfig();
     cm.pegawaiMasuk = Object.assign(cm.pegawaiMasuk && typeof cm.pegawaiMasuk === "object" ? cm.pegawaiMasuk : {}, { [norm(nama)]: tanggalMasuk });
+    if (bankBaru) {
+      cm.bankGaji = Object.assign(cm.bankGaji && typeof cm.bankGaji === "object" ? cm.bankGaji : {}, { [bankBaru.kunci]: { nama: bankBaru.nama, sumber: bankBaru.sumber } });
+    }
     cm.pegawaiAgama = Object.assign(cm.pegawaiAgama && typeof cm.pegawaiAgama === "object" ? cm.pegawaiAgama : {}, { [norm(nama)]: agama });
     cfg.saveStoredConfig(cm);
 
@@ -691,6 +727,20 @@ function tambahPegawai(body) {
       return `GAJI BULAN INI: ${g.ditambah.join(", ")} dicantumkan di baris ${g.baris.join(", ")} dengan gaji pokok 0 (gajinya mulai dibayar bulan depan)` +
         (tetap ? ` — total gaji bulan ini tetap ${g.totalSebelum.toLocaleString("id-ID")}.` : ".");
     });
+    const infoBank = bankBaru || (kustom[bank] ? { nama: kustom[bank].nama, sumber: kustom[bank].sumber } : null);
+    if (infoBank) {
+      await coba("TOTAL TRANSFER PER REKENING", async () => {
+        const hasilTabel = [];
+        for (const sh of [SHEET, "GAJI BULAN INI"]) {
+          const t = await pegawaibaru.tambahBankKeTabel(id, sh, infoBank.nama, infoBank.sumber);
+          if (t.dilewati) catatan.push(t.dilewati);
+          else hasilTabel.push(`${sh}!${t.sel}${t.sudahAda ? " (sudah ada)" : ""}`);
+        }
+        return `${bankBaru ? `Bank baru "${infoBank.nama}" ditambahkan ke pilihan` : `Bank "${infoBank.nama}"`} — gajinya dibayar dari ` +
+          `${gaji.SUMBER_LABEL[infoBank.sumber]}; ikut dijumlah di baris ${gaji.SUMBER_LABEL[infoBank.sumber]} tabel TOTAL TRANSFER PER REKENING` +
+          `${hasilTabel.length ? ` (${hasilTabel.join(", ")})` : ""}.`;
+      });
+    }
     if (outlet === "LAINNYA") {
       catatan.push("Outlet \"Lainnya\": gaji pegawai ini tidak dimasukkan ke rumus PROYEKSI BIAYA / KEBUTUHAN AWAL BULAN DEPAN.");
     } else {
@@ -723,7 +773,7 @@ function tambahPegawai(body) {
     return {
       ok: true,
       ditambah: {
-        nama, panggilan, outlet, bank, rekening, gajiPokok: gp, baris: baru, rumusDiperpanjang: ubahRumus.length,
+        nama, panggilan, outlet, bank: bankTulis, bankBaru, rekening, gajiPokok: gp, baris: baru, rumusDiperpanjang: ubahRumus.length,
         tanggalMasuk, tanggalMasukTeks: isoKeTeks(tanggalMasuk), sebelumBulan: tanggalMasuk < `${bulanIni}-01`,
         hariTidakKerja, tarif: TARIF_HARIAN_BERHENTI, potongan: potonganMasuk, potonganDibatasi: potonganMasuk < potonganPenuh,
         agama, thr,

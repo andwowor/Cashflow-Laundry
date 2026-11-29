@@ -28,6 +28,17 @@ const SALDO_MINIMUM = 100000;
 const BANK = ["BCA", "BRI", "BNI", "MANDIRI"];
 // Bank pegawai → rekening sumber transfer (BSI dibayar dari MANDIRI, seperti rumus di sheet).
 const SUMBER_BANK = { BCA: "BCA", BRI: "BRI", BNI: "BNI", MANDIRI: "MANDIRI", BSI: "MANDIRI", CASH: "TUNAI", TUNAI: "TUNAI", KAS: "TUNAI" };
+// Rekening/kas sumber pembayaran gaji yang boleh dipilih untuk bank tambahan (permintaan Andre 29 Nov 2026).
+const SUMBER_LABEL = { BRI: "BRI", BNI: "BNI", BCA: "BCA", MANDIRI: "Mandiri", TUNAI: "Kas Tunai" };
+/** Bank gaji tambahan yang didaftarkan lewat Tambah pegawai: { "BANK SULUTGO": { nama: "Bank SulutGo", sumber: "BRI" } }. */
+function bankKustom() {
+  const c = cfg.getStoredConfig();
+  return c.bankGaji && typeof c.bankGaji === "object" ? c.bankGaji : {};
+}
+function sumberBank(bank, kustom) {
+  const k = norm(bank);
+  return SUMBER_BANK[k] || ((kustom || bankKustom())[k] || {}).sumber || null;
+}
 
 const KOLOM = [
   ["nama", "PEGAWAI"], ["bank", "GAJI BANK"], ["rekening", "AKUN BANK"],
@@ -63,6 +74,7 @@ function susunPegawai(nilai, tampil) {
   KOLOM.forEach(([k, h]) => (ix[k] = judul.indexOf(h)));
   if (ix.nama < 0 || ix.thp < 0) throw httpError(500, 'Kolom "PEGAWAI"/"THP" tidak ditemukan di baris judul sheet GAJI BULAN INI.');
   const pegawai = [];
+  const kustom = bankKustom();
   for (let i = 1; i < nilai.length; i++) {
     const r = nilai[i] || [];
     const nama = teks(r[ix.nama]);
@@ -77,7 +89,7 @@ function susunPegawai(nilai, tampil) {
     }
     p.totalPendapatan = PENDAPATAN.reduce((a, k) => a + (p[k] || 0), 0);
     p.totalPotongan = POTONGAN.reduce((a, k) => a + (p[k] || 0), 0);
-    p.sumber = SUMBER_BANK[norm(p.bank)] || null;
+    p.sumber = sumberBank(p.bank, kustom);
     p.aktif = p.thp !== 0 || p.gajiPokok !== 0 || p.totalPendapatan !== 0;
     pegawai.push(p);
   }
@@ -214,4 +226,7 @@ async function load() {
   };
 }
 
-module.exports = { load, susunPegawai, bacaReturnInvestasi, hitungStatusKas, ringkasPegawai, httpError, angka, norm, SALDO_MINIMUM };
+module.exports = {
+  load, susunPegawai, bacaReturnInvestasi, hitungStatusKas, ringkasPegawai, httpError, angka, norm, SALDO_MINIMUM,
+  bankKustom, sumberBank, SUMBER_BANK, SUMBER_LABEL,
+};

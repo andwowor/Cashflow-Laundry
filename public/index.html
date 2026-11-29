@@ -810,11 +810,17 @@
           </div>
           <div class="upload-row">
             <label class="hint" for="gjd-bank" style="margin:0">Gaji bank</label>
-            <select id="gjd-bank" style="max-width:140px"></select>
+            <select id="gjd-bank" style="max-width:240px"></select>
             <label class="hint" for="gjd-rek" style="margin:0">Nomor akun bank</label>
             <input type="text" id="gjd-rek" inputmode="numeric" autocomplete="off" style="max-width:200px" />
             <label class="hint" for="gjd-gaji" style="margin:0">Gaji pokok (Rp)</label>
             <input type="text" id="gjd-gaji" inputmode="numeric" autocomplete="off" placeholder="mis. 1.500.000" style="max-width:160px" />
+          </div>
+          <div id="gjd-bank-baru-wrap" class="upload-row hidden">
+            <label class="hint" for="gjd-bank-baru" style="margin:0">Nama bank baru</label>
+            <input type="text" id="gjd-bank-baru" maxlength="30" autocomplete="off" placeholder="mis. BTN" style="max-width:200px" />
+            <label class="hint" for="gjd-bank-sumber" style="margin:0">Gajinya dibayar dari</label>
+            <select id="gjd-bank-sumber" style="max-width:170px"><option value="">— pilih —</option></select>
           </div>
           <div id="gjd-masuk-info" class="hint"></div>
           <div id="gjd-agama-info" class="hint"></div>

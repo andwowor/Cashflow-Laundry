@@ -150,7 +150,12 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   Protestan/Katolik/Hindu/Buddha/Konghucu) disimpan di config `pegawaiAgama` (per nama) dan dipakai THR otomatis
   (`dataThrPegawai`) selama sheet PEGAWAI belum memuat pegawai itu/agamanya — status AKTIF kecuali dinonaktifkan dari dashboard;
   hasil tambah melaporkan kapan THR-nya (`gajianThrBerikutnya`; langsung diisi bila gajian bulan depan bulan THR agamanya;
-  Hindu/Buddha/Konghucu belum punya aturan THR). Lalu tindak lanjut
+  Hindu/Buddha/Konghucu belum punya aturan THR). Gaji bank (permintaan Andre 29 Nov 2026): bawaan BCA/BRI/BNI/Mandiri/BSI
+  (dibayar dari Mandiri)/CASH; "➕ Bank lain…" mendaftarkan bank baru + kas sumber pembayarannya (BRI/BNI/BCA/Mandiri/Kas
+  Tunai) di config `bankGaji` ({KUNCI: {nama, sumber}}) → dipakai `gaji.sumberBank` (tabel status kas Gaji Bulan Ini & Depan)
+  dan jadi pilihan berikutnya; nama bank ditulis apa adanya di GBD; `pegawaibaru.tambahBankKeTabel` menambah
+  `+SUMIF(<rentang bank>;"<bank>";<rentang THP>)` ke KEBUTUHAN baris sumbernya di tabel TOTAL TRANSFER PER REKENING GAJI BULAN
+  DEPAN & GAJI BULAN INI (pola BSI di baris MANDIRI; Kas Tunai = baris CASH; galat → dikembalikan). Lalu tindak lanjut
   (`src/pegawaibaru.js`, tiap langkah berdiri sendiri & dilaporkan): (1) KASBON: baris "Kasbon Gaji <panggilan>" setelah baris
   terakhir (rumus B/C/H/I disalin), IMPORTRANGE D2/E2 diperpanjang, GBD POTONGAN KASBON = `=KASBON!C{k}`; (2) PROYEKSI BIAYA
   kolom START <bulan depan> outletnya (E MAUMBI / K PERKAMIL = sumber KEBUTUHAN AWAL BULAN DEPAN) menjumlah sel pegawai satu

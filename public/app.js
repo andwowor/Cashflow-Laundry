@@ -4815,7 +4815,14 @@ function gjdRender() {
   $("#gjd-pegawai").innerHTML = urut
     .map((p) => gjKartuHtml(p, { depan: true, cicilBuka: GJD_CICIL, statusBuka: GJD_STATUS, hariIni: d.hariIni, bulanBerjalan: d.bulanBerjalan, akhirBulan: gjdAkhirBulan(d.bulanBerjalan), kosong: "Tidak ada gaji bulan depan." }))
     .join("");
-  $("#gjd-bank").innerHTML = (d.bankPilihan || []).map((b) => `<option value="${b}">${b === "MANDIRI" ? "Mandiri" : b}</option>`).join("");
+  const bankDipilih = $("#gjd-bank").value;
+  $("#gjd-bank").innerHTML = (d.bankPilihan || []).map((b) => `<option value="${escapeHtml(b.nilai)}">${escapeHtml(b.label)}</option>`).join("") +
+    '<option value="__BARU">➕ Bank lain…</option>';
+  if (bankDipilih && [...$("#gjd-bank").options].some((o) => o.value === bankDipilih)) $("#gjd-bank").value = bankDipilih;
+  const sumberDipilih = $("#gjd-bank-sumber").value;
+  $("#gjd-bank-sumber").innerHTML = '<option value="">— pilih —</option>' + (d.sumberPilihan || []).map((x) => `<option value="${x.kode}">${escapeHtml(x.label)}</option>`).join("");
+  $("#gjd-bank-sumber").value = sumberDipilih;
+  $("#gjd-bank-baru-wrap").classList.toggle("hidden", $("#gjd-bank").value !== "__BARU");
   $("#gjd-masuk").max = gjdAkhirBulan(d.bulanBerjalan);
   const agamaDipilih = $("#gjd-agama").value;
   $("#gjd-agama").innerHTML = '<option value="">— pilih —</option>' + (d.agamaPilihan || []).map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("");
@@ -4936,9 +4943,13 @@ async function gjdTambahPegawai() {
   const tanggalMasuk = $("#gjd-masuk").value;
   const agama = $("#gjd-agama").value;
   const bank = $("#gjd-bank").value;
+  const bankBaru = bank === "__BARU" ? $("#gjd-bank-baru").value.trim() : "";
+  const sumberBank = bank === "__BARU" ? $("#gjd-bank-sumber").value : "";
   const rekening = $("#gjd-rek").value.trim();
   const gajiPokok = $("#gjd-gaji").value.replace(/\D/g, "");
   if (!nama) return showLog(out, "✘ Isi nama pegawai.", true);
+  if (bank === "__BARU" && !bankBaru) return showLog(out, "✘ Isi nama bank baru.", true);
+  if (bank === "__BARU" && !sumberBank) return showLog(out, "✘ Pilih dari kas mana gaji bank baru ini dibayar.", true);
   if (bank !== "CASH" && !rekening) return showLog(out, "✘ Isi nomor akun bank.", true);
   if (!gajiPokok) return showLog(out, "✘ Isi gaji pokok.", true);
   if (!outlet) return showLog(out, "✘ Pilih outlet pegawai.", true);
@@ -4948,7 +4959,7 @@ async function gjdTambahPegawai() {
   btn.disabled = true;
   GJD_BUSY = true;
   try {
-    const r = await gjdPost("/api/gaji-depan/pegawai", { nama, panggilan, outlet, tanggalMasuk, agama, bank, rekening, gajiPokok: Number(gajiPokok), token: GJD && GJD.spreadsheet.id });
+    const r = await gjdPost("/api/gaji-depan/pegawai", { nama, panggilan, outlet, tanggalMasuk, agama, bank, bankBaru, sumberBank, rekening, gajiPokok: Number(gajiPokok), token: GJD && GJD.spreadsheet.id });
     GJD = r.data;
     gjdRender();
     const t = r.ditambah;
@@ -4967,6 +4978,10 @@ async function gjdTambahPegawai() {
     $("#gjd-outlet").value = "";
     $("#gjd-agama").value = "";
     gjdAgamaInfo();
+    $("#gjd-bank-baru").value = "";
+    $("#gjd-bank-sumber").value = "";
+    $("#gjd-bank").selectedIndex = 0;
+    $("#gjd-bank-baru-wrap").classList.add("hidden");
     gjdKetBiaya();
     const kartu = document.querySelector(`#gjd-pegawai .gj-kartu[data-baris="${t.baris}"]`);
     if (kartu) kartu.classList.add("gjd-baru");
@@ -5111,6 +5126,10 @@ $("#sub-gajibulandepan").addEventListener("change", (ev) => {
   if (ev.target.matches(".gjd-berhenti, .gjd-masa")) gjdPratinjauStatus();
   if (ev.target.matches("#gjd-masuk")) gjdMasukInfo();
   if (ev.target.matches("#gjd-agama")) gjdAgamaInfo();
+  if (ev.target.matches("#gjd-bank")) {
+    $("#gjd-bank-baru-wrap").classList.toggle("hidden", ev.target.value !== "__BARU");
+    if (ev.target.value === "__BARU") $("#gjd-bank-baru").focus();
+  }
 });
 // Pratinjau potongan pegawai baru: hari kerja bulan ini sebelum tanggal masuk (Minggu tidak dihitung) × tarif harian.
 function gjdMasukInfo() {
