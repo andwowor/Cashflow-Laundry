@@ -63,6 +63,7 @@ const EDITABLE = {
 const LABEL = { gajiPokok: "Gaji pokok", tunjanganLain: "Tunjangan lain", potKetidakhadiran: "Potongan ketidakhadiran", potLain: "Potongan lain-lain" };
 const BANK_BOLEH = ["BCA", "BRI", "BNI", "MANDIRI", "BSI", "CASH"];
 const OUTLET_BOLEH = ["MAUMBI", "PERKAMIL", "LAINNYA"];
+const AGAMA_PILIHAN = ["Islam", "Kristen Protestan", "Katolik", "Hindu", "Buddha", "Konghucu"];
 const MAX_NOMINAL = 1e10;
 
 const { httpError, angka, norm } = gaji;
@@ -163,6 +164,36 @@ function catatanNonaktif() {
   return c.pegawaiNonaktif && typeof c.pegawaiNonaktif === "object" ? c.pegawaiNonaktif : {};
 }
 /** Tanggal masuk pegawai yang ditambahkan lewat dashboard (dipakai sebagai mulai kerja bila sheet PEGAWAI kosong). */
+/** Agama pegawai yang ditambahkan lewat dashboard (dipakai THR otomatis selama sheet PEGAWAI belum berisi agamanya). */
+function catatanAgama() {
+  const c = cfg.getStoredConfig();
+  return c.pegawaiAgama && typeof c.pegawaiAgama === "object" ? c.pegawaiAgama : {};
+}
+/**
+ * Data THR seorang pegawai: sheet PEGAWAI bila terdaftar (agama kosong → agama dari dashboard); bila belum terdaftar,
+ * agama dari dashboard dengan status AKTIF kecuali sudah dinonaktifkan dari dashboard.
+ */
+function dataThrPegawai(peg, k) {
+  const agamaDb = catatanAgama()[k];
+  const pi = peg && !(peg instanceof Error) ? peg.get(k) : null;
+  if (pi) return pi.agama || !agamaDb ? pi : { ...pi, agama: norm(agamaDb), agamaDari: "dashboard" };
+  if (!agamaDb) return null;
+  return { status: catatanNonaktif()[k] ? "NONAKTIF" : "AKTIF", agama: norm(agamaDb), agamaDari: "dashboard" };
+}
+/** Gajian THR berikutnya untuk satu agama, mulai dari gajian {bulan, tahun}; null bila agama itu tidak mendapat THR otomatis. */
+function gajianThrBerikutnya(agama, dari) {
+  const a = norm(agama);
+  if (AGAMA_NATAL.has(a)) return { bulan: 12, tahun: dari.tahun, label: `2 Desember ${dari.tahun}`, jenis: "Natal" };
+  if (AGAMA_ISLAM.has(a)) {
+    for (const [th, daftar] of Object.entries(BULAN_IDUL_FITRI).sort((x, y) => +x[0] - +y[0])) {
+      for (const b of daftar.slice().sort((x, y) => x - y)) {
+        if (+th > dari.tahun || (+th === dari.tahun && b >= dari.bulan)) return { bulan: b, tahun: +th, label: `2 ${BULAN[b - 1]} ${th}`, jenis: "Idul Fitri" };
+      }
+    }
+    return { bulan: null, tahun: null, label: null, jenis: "Idul Fitri" };
+  }
+  return null;
+}
 function catatanMasuk() {
   const c = cfg.getStoredConfig();
   return c.pegawaiMasuk && typeof c.pegawaiMasuk === "object" ? c.pegawaiMasuk : {};
@@ -251,7 +282,7 @@ async function prosesThr(id, title, gbd, tulis, peg) {
     const r = gbd.nilai[i] || [];
     const nama = teks(r[iNama]);
     if (!nama) break;
-    const p = peg.get(norm(nama));
+    const p = dataThrPegawai(peg, norm(nama));
     const thr = angka(r[iThr]);
     const rumus = teks((gbd.rumus[i] || [])[iThr]);
     const agamaOk = p && ((g.natal && AGAMA_NATAL.has(p.agama)) || (g.idulFitri && AGAMA_ISLAM.has(p.agama)));
@@ -398,6 +429,7 @@ async function load() {
   const akhirBulan = akhirBulanIso(bulanIni);
   const nolOtom = catatanNolOtomatis()[id] || {};
   const masukDashboard = catatanMasuk();
+  const agamaDashboard = catatanAgama();
 
   for (const p of pegawai) {
     const i = p.baris - 1;
@@ -431,6 +463,8 @@ async function load() {
       berhentiIso: pi ? pi.berhentiIso : r ? r.tanggal : "",
       mulai: (pi && pi.mulai) || masukDashboard[norm(p.nama)] || null,
       mulaiDari: pi && pi.mulai ? "PEGAWAI" : masukDashboard[norm(p.nama)] ? "dashboard" : null,
+      agama: (pi && pi.agama) || agamaDashboard[norm(p.nama)] || null,
+      agamaDari: pi && pi.agama ? "PEGAWAI" : agamaDashboard[norm(p.nama)] ? "dashboard" : null,
       outlet: pi ? pi.outlet : "",
       olehDashboard: r ? { tanggal: r.tanggal, mode: r.mode || "selisih", hariKerja: r.hariKerja, selisih: r.selisih, gajiLama: r.gajiLama || null, bulanIni: r.bulan === bulanIni } : null,
       nolOtomatis: nolOtom[norm(p.nama)] || null,
@@ -457,6 +491,7 @@ async function load() {
     tarifHarianBerhenti: TARIF_HARIAN_BERHENTI,
     bankPilihan: BANK_BOLEH,
     outletPilihan: OUTLET_BOLEH,
+    agamaPilihan: AGAMA_PILIHAN,
     pegawai,
     ringkas,
     status: st.status,
@@ -560,8 +595,10 @@ function tambahPegawai(body) {
     const rekening = teks(b.rekening).replace(/[\s.-]/g, "");
     const gp = parseNominal(b.gajiPokok);
     const tanggalMasuk = teks(b.tanggalMasuk);
+    const agama = AGAMA_PILIHAN.find((x) => norm(x) === norm(b.agama)) || "";
     if (!nama || nama.length > 80) throw httpError(400, "Nama pegawai wajib diisi (maks. 80 huruf).");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggalMasuk)) throw httpError(400, "Isi tanggal masuk pegawai.");
+    if (!agama) throw httpError(400, `Pilih agama pegawai: ${AGAMA_PILIHAN.join(", ")}.`);
     if (panggilan.length > 60) throw httpError(400, "Nama panggilan maks. 60 huruf.");
     if (!OUTLET_BOLEH.includes(outlet)) throw httpError(400, "Pilih outlet pegawai: MAUMBI, PERKAMIL, atau Lainnya.");
     if (!BANK_BOLEH.includes(bank)) throw httpError(400, `Pilih gaji bank: ${BANK_BOLEH.join(", ")}.`);
@@ -617,6 +654,7 @@ function tambahPegawai(body) {
     ].concat(potonganMasuk > 0 ? [{ range: `'${SHEET}'!${colLetter(ix.pot)}${baru}`, values: [[potonganMasuk]] }] : []));
     const cm = cfg.getStoredConfig();
     cm.pegawaiMasuk = Object.assign(cm.pegawaiMasuk && typeof cm.pegawaiMasuk === "object" ? cm.pegawaiMasuk : {}, { [norm(nama)]: tanggalMasuk });
+    cm.pegawaiAgama = Object.assign(cm.pegawaiAgama && typeof cm.pegawaiAgama === "object" ? cm.pegawaiAgama : {}, { [norm(nama)]: agama });
     cfg.saveStoredConfig(cm);
 
     // Perpanjang rentang "x2:x<akhir>" pada rumus di bawah tabel pegawai (SUMIF TOTAL TRANSFER PER REKENING).
@@ -668,15 +706,27 @@ function tambahPegawai(body) {
       if (d.sudahAda.length) catatan.push(`Keterangan biaya ${d.sudahAda.join(", ")} sudah ada di DAFTAR BIAYA — tidak ditambah lagi. Bila itu milik orang lain, ganti nama panggilannya.`);
       return d.ditambah.length ? `DAFTAR BIAYA (BIAYA & KAS LAUNDRY): ${d.ditambah.join(", ")} ditambahkan.` : "DAFTAR BIAYA: semua keterangan biaya pegawai ini sudah ada.";
     });
-    catatan.push("Daftarkan juga pegawai ini di Dashboard Internal (sheet PEGAWAI) — status, agama (THR otomatis), dan masa kerja diambil dari sana.");
+    catatan.push("Daftarkan juga pegawai ini di Dashboard Internal (sheet PEGAWAI). Sampai saat itu agama & tanggal masuk dari formulir ini yang dipakai.");
 
     const data = await load();
+    // Kapan THR pegawai ini: langsung terisi bila gajian bulan depan memang bulan THR agamanya.
+    const gajian = infoGajian(meta.title);
+    const thrNext = gajianThrBerikutnya(agama, { bulan: gajian.bulan, tahun: gajian.tahun });
+    const pBaru = data.pegawai.find((x) => x.baris === baru);
+    const thr = !thrNext
+      ? { ada: false, teks: `Agama ${agama} belum punya aturan THR otomatis (aturan saat ini: Natal untuk Kristen/Katolik, Idul Fitri untuk Islam).` }
+      : !thrNext.label
+        ? { ada: true, teks: `THR Idul Fitri: bulan Idul Fitri berikutnya belum ada di tabel dashboard.` }
+        : data.thr.diisi.includes(nama) || (pBaru && pBaru.thr && thrNext.bulan === gajian.bulan && thrNext.tahun === gajian.tahun)
+          ? { ada: true, sekarang: true, gajian: thrNext.label, teks: `THR ${thrNext.jenis} ${(pBaru && pBaru.thr ? pBaru.thr : nominalThr()).toLocaleString("id-ID")} langsung diisi — dibayar bersama gaji ${thrNext.label}.` }
+          : { ada: true, sekarang: false, gajian: thrNext.label, teks: `THR ${thrNext.jenis} akan diisi otomatis untuk gajian ${thrNext.label}.` };
     return {
       ok: true,
       ditambah: {
         nama, panggilan, outlet, bank, rekening, gajiPokok: gp, baris: baru, rumusDiperpanjang: ubahRumus.length,
         tanggalMasuk, tanggalMasukTeks: isoKeTeks(tanggalMasuk), sebelumBulan: tanggalMasuk < `${bulanIni}-01`,
         hariTidakKerja, tarif: TARIF_HARIAN_BERHENTI, potongan: potonganMasuk, potonganDibatasi: potonganMasuk < potonganPenuh,
+        agama, thr,
       },
       langkah,
       catatan,
@@ -821,5 +871,6 @@ function ubahStatus(body) {
 
 module.exports = {
   load, ubah, aturNominalThr, tambahPegawai, ubahStatus, isiThrOtomatis, infoGajian, prosesThr, hariKerjaSampai, hariKerjaSebelum, kurangSetahun, tglKeIso,
+  gajianThrBerikutnya, AGAMA_PILIHAN,
   BULAN_IDUL_FITRI, NOMINAL_THR_BAWAAN, TARIF_HARIAN_BERHENTI,
 };

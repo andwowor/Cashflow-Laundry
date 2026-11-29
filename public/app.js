@@ -4460,7 +4460,7 @@ function gjKartuHtml(p, opsi) {
     const st = p.status;
     const od = st.olehDashboard;
     const badge = st.aktif
-      ? st.terdaftar ? '<span class="kb-tag hijau">AKTIF</span>' : '<span class="kb-tag abu">belum terdaftar di Dashboard Internal</span>'
+      ? st.terdaftar ? '<span class="kb-tag hijau">AKTIF</span>' : `<span class="kb-tag abu">belum terdaftar di Dashboard Internal${st.agamaDari === "dashboard" ? " · " + escapeHtml(st.agama) : ""}</span>`
       : `<span class="kb-tag merah">NONAKTIF${st.berhenti ? " sejak " + escapeHtml(st.berhenti) : ""}</span>`;
     const ket = od && od.bulanIni
       ? od.mode === "nol" ? ' <span class="gj-kecil">gaji pokok dinolkan dari dashboard</span>' : ` <span class="gj-kecil">${od.hariKerja} hari kerja dibayar</span>`
@@ -4817,6 +4817,10 @@ function gjdRender() {
     .join("");
   $("#gjd-bank").innerHTML = (d.bankPilihan || []).map((b) => `<option value="${b}">${b === "MANDIRI" ? "Mandiri" : b}</option>`).join("");
   $("#gjd-masuk").max = gjdAkhirBulan(d.bulanBerjalan);
+  const agamaDipilih = $("#gjd-agama").value;
+  $("#gjd-agama").innerHTML = '<option value="">— pilih —</option>' + (d.agamaPilihan || []).map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join("");
+  $("#gjd-agama").value = agamaDipilih;
+  gjdAgamaInfo();
   gjdMasukInfo();
   if (GJD_STATUS != null) gjdPratinjauStatus();
 }
@@ -4930,6 +4934,7 @@ async function gjdTambahPegawai() {
   const panggilan = $("#gjd-panggilan").value.trim();
   const outlet = $("#gjd-outlet").value;
   const tanggalMasuk = $("#gjd-masuk").value;
+  const agama = $("#gjd-agama").value;
   const bank = $("#gjd-bank").value;
   const rekening = $("#gjd-rek").value.trim();
   const gajiPokok = $("#gjd-gaji").value.replace(/\D/g, "");
@@ -4938,11 +4943,12 @@ async function gjdTambahPegawai() {
   if (!gajiPokok) return showLog(out, "✘ Isi gaji pokok.", true);
   if (!outlet) return showLog(out, "✘ Pilih outlet pegawai.", true);
   if (!tanggalMasuk) return showLog(out, "✘ Isi tanggal masuk pegawai.", true);
+  if (!agama) return showLog(out, "✘ Pilih agama pegawai (untuk THR).", true);
   const btn = $("#btn-gjd-tambah");
   btn.disabled = true;
   GJD_BUSY = true;
   try {
-    const r = await gjdPost("/api/gaji-depan/pegawai", { nama, panggilan, outlet, tanggalMasuk, bank, rekening, gajiPokok: Number(gajiPokok), token: GJD && GJD.spreadsheet.id });
+    const r = await gjdPost("/api/gaji-depan/pegawai", { nama, panggilan, outlet, tanggalMasuk, agama, bank, rekening, gajiPokok: Number(gajiPokok), token: GJD && GJD.spreadsheet.id });
     GJD = r.data;
     gjdRender();
     const t = r.ditambah;
@@ -4952,12 +4958,15 @@ async function gjdTambahPegawai() {
       ? `✔ Masuk ${t.tanggalMasukTeks}: ${t.hariTidakKerja} hari kerja belum dijalani × ${gjRp(t.tarif)} = ${gjRp(t.hariTidakKerja * t.tarif)}` +
         `${t.potonganDibatasi ? ` (dibatasi sebesar gaji pokok)` : ""} → potongan ketidakhadiran ${gjRp(t.potongan)}.`
       : `✔ Masuk ${t.tanggalMasukTeks}: ${t.sebelumBulan ? "sudah bekerja sejak sebelum bulan ini" : "tidak ada hari kerja yang terlewat"} — tanpa potongan ketidakhadiran.`);
+    if (t.thr) baris.push(`${t.thr.ada ? "✔" : "ℹ"} Agama ${t.agama}: ${t.thr.teks}`);
     (r.langkah || []).forEach((l) => baris.push(`${l.ok ? "✔" : "✘"} ${l.teks}`));
     (r.catatan || []).forEach((c) => baris.push(`⚠ ${c}`));
     showLog(out, baris.join("\n"), (r.langkah || []).some((l) => !l.ok));
     ["#gjd-nama", "#gjd-panggilan", "#gjd-rek", "#gjd-gaji", "#gjd-masuk"].forEach((x) => ($(x).value = ""));
     gjdMasukInfo();
     $("#gjd-outlet").value = "";
+    $("#gjd-agama").value = "";
+    gjdAgamaInfo();
     gjdKetBiaya();
     const kartu = document.querySelector(`#gjd-pegawai .gj-kartu[data-baris="${t.baris}"]`);
     if (kartu) kartu.classList.add("gjd-baru");
@@ -5101,6 +5110,7 @@ $("#sub-gajibulandepan").addEventListener("click", async (ev) => {
 $("#sub-gajibulandepan").addEventListener("change", (ev) => {
   if (ev.target.matches(".gjd-berhenti, .gjd-masa")) gjdPratinjauStatus();
   if (ev.target.matches("#gjd-masuk")) gjdMasukInfo();
+  if (ev.target.matches("#gjd-agama")) gjdAgamaInfo();
 });
 // Pratinjau potongan pegawai baru: hari kerja bulan ini sebelum tanggal masuk (Minggu tidak dihitung) × tarif harian.
 function gjdMasukInfo() {
@@ -5119,6 +5129,21 @@ function gjdMasukInfo() {
     ? `Belum bekerja tanggal 1–${tglAkhir}: <b>${hari} hari kerja</b> (Minggu tidak dihitung) × ${gjRp(GJD.tarifHarianBerhenti)} = <b>${gjRp(pot)}</b>` +
       ` → masuk <b>potongan ketidakhadiran</b> gaji bulan depan${gaji && pot > gaji ? ` (dibatasi sebesar gaji pokok ${gjRp(gaji)})` : ""}.`
     : "Tidak ada hari kerja yang terlewat bulan ini → tanpa potongan ketidakhadiran.";
+}
+
+// Kapan THR pegawai baru (aturan THR otomatis: Natal → gajian 2 Desember, Idul Fitri → gajian tanggal 2 bulan Idul Fitri).
+function gjdAgamaInfo() {
+  const el = $("#gjd-agama-info");
+  const a = ($("#gjd-agama").value || "").toUpperCase();
+  if (!a || !GJD) { el.innerHTML = ""; return; }
+  const sekarang = (GJD.thr.natal && /KRISTEN|KATOLIK/.test(a)) || (GJD.thr.idulFitri && a === "ISLAM");
+  el.innerHTML = sekarang
+    ? `🎁 Gajian <b>${escapeHtml(GJD.gajian)}</b> adalah bulan THR untuk agama ini → THR ${gjRp(GJD.thr.nominal)} langsung diisi otomatis.`
+    : /KRISTEN|KATOLIK/.test(a)
+      ? "🎁 THR Natal diisi otomatis untuk gajian 2 Desember."
+      : a === "ISLAM"
+        ? "🎁 THR Idul Fitri diisi otomatis untuk gajian tanggal 2 bulan Idul Fitri."
+        : "Agama ini belum punya aturan THR otomatis (saat ini: Natal untuk Kristen/Katolik, Idul Fitri untuk Islam).";
 }
 
 // Pratinjau 5 keterangan biaya yang akan ditambahkan ke DAFTAR BIAYA.

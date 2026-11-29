@@ -798,6 +798,8 @@
           <div class="upload-row">
             <label class="hint" for="gjd-masuk" style="margin:0">Tanggal masuk</label>
             <input type="date" id="gjd-masuk" style="max-width:170px" />
+            <label class="hint" for="gjd-agama" style="margin:0">Agama</label>
+            <select id="gjd-agama" style="max-width:190px"><option value="">— pilih —</option></select>
             <label class="hint" for="gjd-outlet" style="margin:0">Outlet</label>
             <select id="gjd-outlet" style="max-width:220px">
               <option value="">— pilih —</option>
@@ -815,6 +817,7 @@
             <input type="text" id="gjd-gaji" inputmode="numeric" autocomplete="off" placeholder="mis. 1.500.000" style="max-width:160px" />
           </div>
           <div id="gjd-masuk-info" class="hint"></div>
+          <div id="gjd-agama-info" class="hint"></div>
           <p class="hint">Otomatis ikut: baris baru di sheet <b>KASBON</b> (+ potongan kasbonnya) dan <b>GAJI BULAN INI</b> (gaji pokok 0 —
             gajinya baru dibayar bulan depan, total gaji bulan ini tidak berubah), rumus gaji di <b>PROYEKSI BIAYA</b> / KEBUTUHAN AWAL
             BULAN DEPAN sesuai outlet, dan 5 keterangan biaya di <b>DAFTAR BIAYA</b> (BIAYA &amp; KAS LAUNDRY). Bulan depan gaji pokoknya
