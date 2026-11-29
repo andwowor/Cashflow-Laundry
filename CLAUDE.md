@@ -141,8 +141,12 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   sheet itu berisi KTP & password); gajian 2 Des → Kristen Protestan/Katolik, gajian tgl 2 bulan Idul Fitri (tabel
   `BULAN_IDUL_FITRI` s/d 2035, perbarui bila perlu) → Islam. Hanya sel kosong/0 yang diisi; dijalankan saat menu dibuka + tiap
   6 jam (server.js; `MATIKAN_JADWAL_THR=1` untuk uji).
-  **Tambah pegawai** (form: nama, panggilan, outlet MAUMBI/PERKAMIL/Lainnya, bank, rekening, gaji pokok): sisip baris setelah
-  pegawai terakhir, salin rumus THP/JAM LEMBUR, perpanjang `x2:x<akhir>` di tabel TOTAL TRANSFER; lalu tindak lanjut
+  **Tambah pegawai** (form: nama, panggilan, tanggal masuk, outlet MAUMBI/PERKAMIL/Lainnya, bank, rekening, gaji pokok): sisip
+  baris setelah pegawai terakhir, salin rumus THP/JAM LEMBUR, perpanjang `x2:x<akhir>` di tabel TOTAL TRANSFER. Tanggal masuk
+  (keputusan Andre 28 Nov 2026): hari kerja bulan spreadsheet SEBELUM tanggal masuk (Minggu tidak dihitung; masuk 11 Nov = 8
+  hari) × Rp50.000 → POTONGAN KETIDAKHADIRAN baris baru (maks. sebesar gaji pokok); masuk sebelum bulan ini → 0; setelah akhir
+  bulan → ditolak. Tanggal masuk disimpan di config `pegawaiMasuk` (per nama) dan dipakai sebagai mulai kerja untuk aturan
+  masa kerja 1 tahun bila TANGGAL KONTRAK AKTIF di sheet PEGAWAI kosong. Lalu tindak lanjut
   (`src/pegawaibaru.js`, tiap langkah berdiri sendiri & dilaporkan): (1) KASBON: baris "Kasbon Gaji <panggilan>" setelah baris
   terakhir (rumus B/C/H/I disalin), IMPORTRANGE D2/E2 diperpanjang, GBD POTONGAN KASBON = `=KASBON!C{k}`; (2) PROYEKSI BIAYA
   kolom START <bulan depan> outletnya (E MAUMBI / K PERKAMIL = sumber KEBUTUHAN AWAL BULAN DEPAN) menjumlah sel pegawai satu

@@ -4479,7 +4479,7 @@ function gjKartuHtml(p, opsi) {
       statusForm += `<div class="gjd-status-form" data-baris="${p.baris}" data-terapkan="${terapkan ? "1" : "0"}">
         <label class="kb-opsi">Tanggal berhenti
           <input type="date" class="gjd-berhenti" value="${tglTetap || maks}" max="${maks}"${tglTetap ? " disabled" : ""} /></label>
-        ${st.mulai ? `<div class="gj-kecil">Mulai kontrak (sheet PEGAWAI): <b>${escapeHtml(st.mulai.split("-").reverse().join("/"))}</b></div>`
+        ${st.mulai ? `<div class="gj-kecil">${st.mulaiDari === "dashboard" ? "Tanggal masuk (dicatat saat ditambahkan di dashboard)" : "Mulai kontrak (sheet PEGAWAI)"}: <b>${escapeHtml(st.mulai.split("-").reverse().join("/"))}</b></div>`
           : `<div class="gj-kecil">Tanggal kontrak aktif tidak ada di sheet PEGAWAI — pilih masa kerjanya:</div>
              <label class="kb-opsi"><input type="radio" name="gjd-masa-${p.baris}" class="gjd-masa" value="lebih" /> Sudah bekerja 1 tahun atau lebih</label>
              <label class="kb-opsi"><input type="radio" name="gjd-masa-${p.baris}" class="gjd-masa" value="kurang" /> Belum 1 tahun</label>`}
@@ -4816,6 +4816,8 @@ function gjdRender() {
     .map((p) => gjKartuHtml(p, { depan: true, cicilBuka: GJD_CICIL, statusBuka: GJD_STATUS, hariIni: d.hariIni, bulanBerjalan: d.bulanBerjalan, akhirBulan: gjdAkhirBulan(d.bulanBerjalan), kosong: "Tidak ada gaji bulan depan." }))
     .join("");
   $("#gjd-bank").innerHTML = (d.bankPilihan || []).map((b) => `<option value="${b}">${b === "MANDIRI" ? "Mandiri" : b}</option>`).join("");
+  $("#gjd-masuk").max = gjdAkhirBulan(d.bulanBerjalan);
+  gjdMasukInfo();
   if (GJD_STATUS != null) gjdPratinjauStatus();
 }
 
@@ -4927,6 +4929,7 @@ async function gjdTambahPegawai() {
   const nama = $("#gjd-nama").value.trim();
   const panggilan = $("#gjd-panggilan").value.trim();
   const outlet = $("#gjd-outlet").value;
+  const tanggalMasuk = $("#gjd-masuk").value;
   const bank = $("#gjd-bank").value;
   const rekening = $("#gjd-rek").value.trim();
   const gajiPokok = $("#gjd-gaji").value.replace(/\D/g, "");
@@ -4934,20 +4937,26 @@ async function gjdTambahPegawai() {
   if (bank !== "CASH" && !rekening) return showLog(out, "✘ Isi nomor akun bank.", true);
   if (!gajiPokok) return showLog(out, "✘ Isi gaji pokok.", true);
   if (!outlet) return showLog(out, "✘ Pilih outlet pegawai.", true);
+  if (!tanggalMasuk) return showLog(out, "✘ Isi tanggal masuk pegawai.", true);
   const btn = $("#btn-gjd-tambah");
   btn.disabled = true;
   GJD_BUSY = true;
   try {
-    const r = await gjdPost("/api/gaji-depan/pegawai", { nama, panggilan, outlet, bank, rekening, gajiPokok: Number(gajiPokok), token: GJD && GJD.spreadsheet.id });
+    const r = await gjdPost("/api/gaji-depan/pegawai", { nama, panggilan, outlet, tanggalMasuk, bank, rekening, gajiPokok: Number(gajiPokok), token: GJD && GJD.spreadsheet.id });
     GJD = r.data;
     gjdRender();
     const t = r.ditambah;
     const baris = [`✔ ${t.nama} ditambahkan di baris ${t.baris} (${t.bank}${t.rekening ? " " + t.rekening : ""}, gaji pokok ${gjRp(t.gajiPokok)}).` +
       `${t.rumusDiperpanjang ? ` ${t.rumusDiperpanjang} rumus TOTAL TRANSFER diperpanjang.` : ""}`];
+    baris.push(t.potongan
+      ? `✔ Masuk ${t.tanggalMasukTeks}: ${t.hariTidakKerja} hari kerja belum dijalani × ${gjRp(t.tarif)} = ${gjRp(t.hariTidakKerja * t.tarif)}` +
+        `${t.potonganDibatasi ? ` (dibatasi sebesar gaji pokok)` : ""} → potongan ketidakhadiran ${gjRp(t.potongan)}.`
+      : `✔ Masuk ${t.tanggalMasukTeks}: ${t.sebelumBulan ? "sudah bekerja sejak sebelum bulan ini" : "tidak ada hari kerja yang terlewat"} — tanpa potongan ketidakhadiran.`);
     (r.langkah || []).forEach((l) => baris.push(`${l.ok ? "✔" : "✘"} ${l.teks}`));
     (r.catatan || []).forEach((c) => baris.push(`⚠ ${c}`));
     showLog(out, baris.join("\n"), (r.langkah || []).some((l) => !l.ok));
-    ["#gjd-nama", "#gjd-panggilan", "#gjd-rek", "#gjd-gaji"].forEach((x) => ($(x).value = ""));
+    ["#gjd-nama", "#gjd-panggilan", "#gjd-rek", "#gjd-gaji", "#gjd-masuk"].forEach((x) => ($(x).value = ""));
+    gjdMasukInfo();
     $("#gjd-outlet").value = "";
     gjdKetBiaya();
     const kartu = document.querySelector(`#gjd-pegawai .gj-kartu[data-baris="${t.baris}"]`);
@@ -5091,7 +5100,27 @@ $("#sub-gajibulandepan").addEventListener("click", async (ev) => {
 });
 $("#sub-gajibulandepan").addEventListener("change", (ev) => {
   if (ev.target.matches(".gjd-berhenti, .gjd-masa")) gjdPratinjauStatus();
+  if (ev.target.matches("#gjd-masuk")) gjdMasukInfo();
 });
+// Pratinjau potongan pegawai baru: hari kerja bulan ini sebelum tanggal masuk (Minggu tidak dihitung) × tarif harian.
+function gjdMasukInfo() {
+  const el = $("#gjd-masuk-info");
+  const tgl = $("#gjd-masuk").value;
+  if (!GJD || !tgl) { el.innerHTML = ""; return; }
+  const awal = GJD.bulanBerjalan + "-01";
+  const akhir = gjdAkhirBulan(GJD.bulanBerjalan);
+  const gaji = Number(($("#gjd-gaji").value || "").replace(/\D/g, "")) || 0;
+  if (tgl > akhir) { el.innerHTML = '<span class="neg">Tanggal masuk setelah bulan ini — tambahkan pegawai ini di spreadsheet bulan ia mulai bekerja.</span>'; return; }
+  if (tgl < awal) { el.innerHTML = "Sudah bekerja sejak sebelum bulan ini → tanpa potongan ketidakhadiran."; return; }
+  const hari = Math.max(0, gjdHariKerja(tgl) - (new Date(tgl + "T00:00:00Z").getUTCDay() !== 0 ? 1 : 0));
+  const pot = hari * GJD.tarifHarianBerhenti;
+  const tglAkhir = Number(tgl.slice(8)) - 1;
+  el.innerHTML = hari
+    ? `Belum bekerja tanggal 1–${tglAkhir}: <b>${hari} hari kerja</b> (Minggu tidak dihitung) × ${gjRp(GJD.tarifHarianBerhenti)} = <b>${gjRp(pot)}</b>` +
+      ` → masuk <b>potongan ketidakhadiran</b> gaji bulan depan${gaji && pot > gaji ? ` (dibatasi sebesar gaji pokok ${gjRp(gaji)})` : ""}.`
+    : "Tidak ada hari kerja yang terlewat bulan ini → tanpa potongan ketidakhadiran.";
+}
+
 // Pratinjau 5 keterangan biaya yang akan ditambahkan ke DAFTAR BIAYA.
 function gjdKetBiaya() {
   const pg = ($("#gjd-panggilan").value.trim() || $("#gjd-nama").value.trim()).replace(/\s+/g, " ");
@@ -5101,10 +5130,12 @@ function gjdKetBiaya() {
 }
 $("#sub-gajibulandepan").addEventListener("input", (ev) => {
   if (ev.target.matches("#gjd-nama, #gjd-panggilan")) gjdKetBiaya();
+  if (ev.target.matches("#gjd-masuk")) gjdMasukInfo();
   if (ev.target.matches(".gjd-berhenti")) gjdPratinjauStatus();
   if (ev.target.matches(".gjd-kb-nominal, #gjd-thr-input, #gjd-gaji")) {
     const dgt = ev.target.value.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
     ev.target.value = dgt ? Number(dgt).toLocaleString("id-ID") : "";
+    if (ev.target.matches("#gjd-gaji")) gjdMasukInfo();
     if (ev.target.matches(".gjd-kb-nominal") && dgt) {
       const r = ev.target.closest(".gjd-cicil-form").querySelector('input[value="cicil"]');
       if (r) r.checked = true;

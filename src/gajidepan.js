@@ -99,6 +99,15 @@ function infoGajian(title) {
   };
 }
 
+/** Hari kerja (Senin–Sabtu) dari tanggal 1 s/d SEBELUM tanggal iso (hari yang belum dijalani pegawai baru). */
+function hariKerjaSebelum(iso) {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return 0;
+  let n = 0;
+  for (let d = 1; d < +m[3]; d++) if (new Date(Date.UTC(+m[1], +m[2] - 1, d)).getUTCDay() !== 0) n++;
+  return n;
+}
+
 /** Hari kerja (Senin–Sabtu) dari tanggal 1 s/d tanggal iso (termasuk). */
 function hariKerjaSampai(iso) {
   const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -152,6 +161,11 @@ function nominalThr() {
 function catatanNonaktif() {
   const c = cfg.getStoredConfig();
   return c.pegawaiNonaktif && typeof c.pegawaiNonaktif === "object" ? c.pegawaiNonaktif : {};
+}
+/** Tanggal masuk pegawai yang ditambahkan lewat dashboard (dipakai sebagai mulai kerja bila sheet PEGAWAI kosong). */
+function catatanMasuk() {
+  const c = cfg.getStoredConfig();
+  return c.pegawaiMasuk && typeof c.pegawaiMasuk === "object" ? c.pegawaiMasuk : {};
 }
 function simpanCatatanNonaktif(obj) {
   const c = cfg.getStoredConfig();
@@ -383,6 +397,7 @@ async function load() {
   const awalBulan = `${bulanIni}-01`;
   const akhirBulan = akhirBulanIso(bulanIni);
   const nolOtom = catatanNolOtomatis()[id] || {};
+  const masukDashboard = catatanMasuk();
 
   for (const p of pegawai) {
     const i = p.baris - 1;
@@ -414,7 +429,8 @@ async function load() {
       teks: pi ? pi.status || "?" : r ? "NONAKTIF" : "belum terdaftar",
       berhenti: pi ? (pi.berhentiIso ? isoKeTeks(pi.berhentiIso) : pi.berhenti) : r ? isoKeTeks(r.tanggal) : "",
       berhentiIso: pi ? pi.berhentiIso : r ? r.tanggal : "",
-      mulai: pi ? pi.mulai || null : null,
+      mulai: (pi && pi.mulai) || masukDashboard[norm(p.nama)] || null,
+      mulaiDari: pi && pi.mulai ? "PEGAWAI" : masukDashboard[norm(p.nama)] ? "dashboard" : null,
       outlet: pi ? pi.outlet : "",
       olehDashboard: r ? { tanggal: r.tanggal, mode: r.mode || "selisih", hariKerja: r.hariKerja, selisih: r.selisih, gajiLama: r.gajiLama || null, bulanIni: r.bulan === bulanIni } : null,
       nolOtomatis: nolOtom[norm(p.nama)] || null,
@@ -543,7 +559,9 @@ function tambahPegawai(body) {
     const bank = norm(b.bank);
     const rekening = teks(b.rekening).replace(/[\s.-]/g, "");
     const gp = parseNominal(b.gajiPokok);
+    const tanggalMasuk = teks(b.tanggalMasuk);
     if (!nama || nama.length > 80) throw httpError(400, "Nama pegawai wajib diisi (maks. 80 huruf).");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggalMasuk)) throw httpError(400, "Isi tanggal masuk pegawai.");
     if (panggilan.length > 60) throw httpError(400, "Nama panggilan maks. 60 huruf.");
     if (!OUTLET_BOLEH.includes(outlet)) throw httpError(400, "Pilih outlet pegawai: MAUMBI, PERKAMIL, atau Lainnya.");
     if (!BANK_BOLEH.includes(bank)) throw httpError(400, `Pilih gaji bank: ${BANK_BOLEH.join(", ")}.`);
@@ -551,14 +569,26 @@ function tambahPegawai(body) {
     if (gp == null || Number.isNaN(gp) || gp < 0) throw httpError(400, "Gaji pokok harus angka 0 atau lebih, mis. 1.500.000");
     if (gp >= MAX_NOMINAL) throw httpError(400, "Gaji pokok terlalu besar.");
 
-    const { id } = await sumber();
+    const { id, meta } = await sumber();
     if (b.token && b.token !== id) throw httpError(409, "Spreadsheet CASHFLOW bulan ini sudah berganti. Data dimuat ulang — silakan ulangi.");
+    // Tanggal masuk (permintaan Andre 28 Nov 2026): hari kerja bulan ini SEBELUM tanggal masuk (Minggu tidak dihitung)
+    // × Rp50.000 masuk POTONGAN KETIDAKHADIRAN gaji bulan depan (paling banyak sebesar gaji pokok).
+    const bulanIni = kunciBulan(bulanSpreadsheet(meta.title));
+    const namaBulan = `${BULAN[+bulanIni.slice(5) - 1]} ${bulanIni.slice(0, 4)}`;
+    if (tanggalMasuk > akhirBulanIso(bulanIni)) {
+      throw httpError(400, `Tanggal masuk setelah ${namaBulan} — pegawai ini belum bekerja bulan ini; tambahkan di spreadsheet CASHFLOW bulan ia mulai bekerja.`);
+    }
+    const hariTidakKerja = tanggalMasuk >= `${bulanIni}-01` ? hariKerjaSebelum(tanggalMasuk) : 0;
+    const potonganPenuh = hariTidakKerja * TARIF_HARIAN_BERHENTI;
+    const potonganMasuk = Math.min(potonganPenuh, gp);
     const gbd = await bacaGbd(id);
     const judul = gbd.nilai[0] || [];
     const ix = {
       nama: kolomIndex(judul, ["PEGAWAI"]), bank: kolomIndex(judul, ["GAJI BANK", "BANK"]), rek: kolomIndex(judul, ["AKUN BANK", "NOMOR REKENING"]),
       gaji: kolomIndex(judul, EDITABLE.gajiPokok), thp: kolomIndex(judul, ["THP"]), jam: kolomIndex(judul, ["JAM LEMBUR"]),
+      pot: kolomIndex(judul, EDITABLE.potKetidakhadiran),
     };
+    if (potonganMasuk > 0 && ix.pot < 0) throw httpError(500, "Kolom POTONGAN KETIDAKHADIRAN tidak ditemukan di sheet GAJI BULAN DEPAN.");
     if (ix.nama < 0 || ix.bank < 0 || ix.rek < 0 || ix.gaji < 0) throw httpError(500, "Kolom PEGAWAI/GAJI BANK/AKUN BANK/GAJI POKOK tidak ditemukan di sheet GAJI BULAN DEPAN.");
     const akhir = barisAkhirPegawai(gbd);
     for (let i = 1; i < akhir; i++) {
@@ -584,7 +614,10 @@ function tambahPegawai(body) {
       { range: `'${SHEET}'!${colLetter(ix.bank)}${baru}`, values: [[bank === "MANDIRI" ? "Mandiri" : bank]] },
       { range: `'${SHEET}'!${colLetter(ix.rek)}${baru}`, values: [[rekening]] },
       { range: `'${SHEET}'!${colLetter(ix.gaji)}${baru}`, values: [[gp]] },
-    ]);
+    ].concat(potonganMasuk > 0 ? [{ range: `'${SHEET}'!${colLetter(ix.pot)}${baru}`, values: [[potonganMasuk]] }] : []));
+    const cm = cfg.getStoredConfig();
+    cm.pegawaiMasuk = Object.assign(cm.pegawaiMasuk && typeof cm.pegawaiMasuk === "object" ? cm.pegawaiMasuk : {}, { [norm(nama)]: tanggalMasuk });
+    cfg.saveStoredConfig(cm);
 
     // Perpanjang rentang "x2:x<akhir>" pada rumus di bawah tabel pegawai (SUMIF TOTAL TRANSFER PER REKENING).
     const bawah = await readRange(id, `'${SHEET}'!A${baru + 1}:Z${baru + 40}`, "FORMULA");
@@ -640,7 +673,11 @@ function tambahPegawai(body) {
     const data = await load();
     return {
       ok: true,
-      ditambah: { nama, panggilan, outlet, bank, rekening, gajiPokok: gp, baris: baru, rumusDiperpanjang: ubahRumus.length },
+      ditambah: {
+        nama, panggilan, outlet, bank, rekening, gajiPokok: gp, baris: baru, rumusDiperpanjang: ubahRumus.length,
+        tanggalMasuk, tanggalMasukTeks: isoKeTeks(tanggalMasuk), sebelumBulan: tanggalMasuk < `${bulanIni}-01`,
+        hariTidakKerja, tarif: TARIF_HARIAN_BERHENTI, potongan: potonganMasuk, potonganDibatasi: potonganMasuk < potonganPenuh,
+      },
       langkah,
       catatan,
       data,
@@ -716,7 +753,7 @@ function ubahStatus(body) {
       if (tanggal > hariIniIso()) throw httpError(400, "Tanggal berhenti tidak boleh setelah hari ini.");
       if (tanggal > akhirBulanIso(bulanIni)) throw httpError(400, `Tanggal berhenti paling lambat akhir ${BULAN[+bulanIni.slice(5) - 1]} ${bulanIni.slice(0, 4)}.`);
       const sebelumBulan = tanggal < awalBulan;
-      const mulai = pi ? pi.mulai : "";
+      const mulai = (pi && pi.mulai) || catatanMasuk()[k] || "";
       let kurang = kurangSetahun(mulai, tanggal);
       if (kurang == null && b.masaKerja === "kurang") kurang = true;
       if (kurang == null && b.masaKerja === "lebih") kurang = false;
@@ -783,6 +820,6 @@ function ubahStatus(body) {
 }
 
 module.exports = {
-  load, ubah, aturNominalThr, tambahPegawai, ubahStatus, isiThrOtomatis, infoGajian, prosesThr, hariKerjaSampai, kurangSetahun, tglKeIso,
+  load, ubah, aturNominalThr, tambahPegawai, ubahStatus, isiThrOtomatis, infoGajian, prosesThr, hariKerjaSampai, hariKerjaSebelum, kurangSetahun, tglKeIso,
   BULAN_IDUL_FITRI, NOMINAL_THR_BAWAAN, TARIF_HARIAN_BERHENTI,
 };
