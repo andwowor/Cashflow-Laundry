@@ -4791,7 +4791,10 @@ function gjdRender() {
 
   // THR otomatis
   const t = d.thr;
-  const jenis = t.natal && t.idulFitri ? "THR Natal (Kristen/Katolik) & THR Idul Fitri (Islam)" : t.natal ? "THR Natal untuk pegawai Kristen/Katolik" : t.idulFitri ? "THR Idul Fitri untuk pegawai Islam" : "";
+  const berlaku = t.berlaku || [];
+  const jenis = berlaku.length === 1
+    ? `THR ${berlaku[0].jenis} untuk pegawai ${berlaku[0].kelompok}`
+    : berlaku.map((j) => `THR ${j.jenis} (${j.kelompok})`).join(" & ");
   $("#gjd-thr").innerHTML = `
     <div class="gjd-thr-isi">
       <div>${
@@ -4800,7 +4803,7 @@ function gjdRender() {
              Penerima: <b>${escapeHtml(t.penerima.join(", ") || "tidak ada")}</b>.${t.diisi.length ? ` <span class="pos">Baru saja diisi otomatis: ${escapeHtml(t.diisi.join(", "))}.</span>` : ""}${
                t.diperbarui.length ? ` <span class="pos">Diperbarui ke nominal baru: ${escapeHtml(t.diperbarui.join(", "))}.</span>` : ""
              }`
-          : `Gajian <b>${escapeHtml(t.gajian)}</b> bukan bulan THR. THR Natal diisi otomatis untuk gajian 2 Desember, THR Idul Fitri untuk gajian tanggal 2 bulan Idul Fitri.`
+          : `Gajian <b>${escapeHtml(t.gajian)}</b> bukan bulan THR. THR diisi otomatis: ${escapeHtml((t.aturan || []).map((j) => `${j.jenis} (${j.kelompok}) ${j.keterangan}`).join("; "))}.`
       }</div>
       <div class="gjd-thr-nominal">Nominal THR per pegawai: <b id="gjd-thr-nilai">${gjRp(t.nominal)}</b>
         <button type="button" class="gj-salin" id="btn-gjd-thr-ubah">Ubah</button>
@@ -5152,19 +5155,17 @@ function gjdMasukInfo() {
     : "Tidak ada hari kerja yang terlewat bulan ini → tanpa potongan ketidakhadiran.";
 }
 
-// Kapan THR pegawai baru (aturan THR otomatis: Natal → gajian 2 Desember, Idul Fitri → gajian tanggal 2 bulan Idul Fitri).
+// Kapan THR pegawai baru (aturan THR otomatis dari server: Natal, Idul Fitri, Nyepi, Waisak, Imlek).
 function gjdAgamaInfo() {
   const el = $("#gjd-agama-info");
   const a = ($("#gjd-agama").value || "").toUpperCase();
   if (!a || !GJD) { el.innerHTML = ""; return; }
-  const sekarang = (GJD.thr.natal && /KRISTEN|KATOLIK/.test(a)) || (GJD.thr.idulFitri && a === "ISLAM");
-  el.innerHTML = sekarang
-    ? `🎁 Gajian <b>${escapeHtml(GJD.gajian)}</b> adalah bulan THR untuk agama ini → THR ${gjRp(GJD.thr.nominal)} langsung diisi otomatis.`
-    : /KRISTEN|KATOLIK/.test(a)
-      ? "🎁 THR Natal diisi otomatis untuk gajian 2 Desember."
-      : a === "ISLAM"
-        ? "🎁 THR Idul Fitri diisi otomatis untuk gajian tanggal 2 bulan Idul Fitri."
-        : "Agama ini belum punya aturan THR otomatis (saat ini: Natal untuk Kristen/Katolik, Idul Fitri untuk Islam).";
+  const info = (GJD.thr.agamaInfo || {})[a];
+  el.innerHTML = !info
+    ? "Agama ini belum punya aturan THR otomatis."
+    : info.sekarang
+      ? `🎁 Gajian <b>${escapeHtml(GJD.gajian)}</b> adalah bulan THR ${escapeHtml(info.jenis)} → THR ${gjRp(GJD.thr.nominal)} langsung diisi otomatis.`
+      : `🎁 THR ${escapeHtml(info.jenis)} diisi otomatis untuk ${escapeHtml(info.keterangan)}.`;
 }
 
 // Pratinjau 5 keterangan biaya yang akan ditambahkan ke DAFTAR BIAYA.

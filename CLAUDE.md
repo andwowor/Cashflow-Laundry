@@ -139,7 +139,8 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   **THR otomatis** (keputusan Andre 26 Nov 2026): Rp500.000/pegawai (bisa diubah di menu → config `thrNominal`), hanya
   STATUS AKTIF di sheet PEGAWAI (PERFORMA; dibaca HANYA kolom NAMA/OUTLET/TANGGAL KONTRAK AKTIF/STATUS/TANGGAL BERHENTI/AGAMA —
   sheet itu berisi KTP & password); gajian 2 Des → Kristen Protestan/Katolik, gajian tgl 2 bulan Idul Fitri (tabel
-  `BULAN_IDUL_FITRI` s/d 2035, perbarui bila perlu) → Islam. Hanya sel kosong/0 yang diisi; dijalankan saat menu dibuka + tiap
+  `BULAN_IDUL_FITRI` s/d 2035, perbarui bila perlu) → Islam; keputusan Andre 5 Des 2026: gajian tgl 2 bulan Nyepi → Hindu,
+  bulan Waisak → Buddha, bulan Imlek → Konghucu (`BULAN_NYEPI`/`BULAN_WAISAK`/`BULAN_IMLEK` s/d 2035; semua aturan di `JENIS_THR`). Hanya sel kosong/0 yang diisi; dijalankan saat menu dibuka + tiap
   6 jam (server.js; `MATIKAN_JADWAL_THR=1` untuk uji).
   **Tambah pegawai** (form: nama, panggilan, tanggal masuk, agama, outlet MAUMBI/PERKAMIL/Lainnya, bank, rekening, gaji pokok): sisip
   baris setelah pegawai terakhir, salin rumus THP/JAM LEMBUR, perpanjang `x2:x<akhir>` di tabel TOTAL TRANSFER. Tanggal masuk
@@ -149,8 +150,7 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   masa kerja 1 tahun bila TANGGAL KONTRAK AKTIF di sheet PEGAWAI kosong. Agama (permintaan Andre 29 Nov 2026; Islam/Kristen
   Protestan/Katolik/Hindu/Buddha/Konghucu) disimpan di config `pegawaiAgama` (per nama) dan dipakai THR otomatis
   (`dataThrPegawai`) selama sheet PEGAWAI belum memuat pegawai itu/agamanya — status AKTIF kecuali dinonaktifkan dari dashboard;
-  hasil tambah melaporkan kapan THR-nya (`gajianThrBerikutnya`; langsung diisi bila gajian bulan depan bulan THR agamanya;
-  Hindu/Buddha/Konghucu belum punya aturan THR). Gaji bank (permintaan Andre 29 Nov 2026): bawaan BCA/BRI/BNI/Mandiri/BSI
+  hasil tambah melaporkan kapan THR-nya (`gajianThrBerikutnya`; langsung diisi bila gajian bulan depan bulan THR agamanya). Gaji bank (permintaan Andre 29 Nov 2026): bawaan BCA/BRI/BNI/Mandiri/BSI
   (dibayar dari Mandiri)/CASH; "➕ Bank lain…" mendaftarkan bank baru + kas sumber pembayarannya (BRI/BNI/BCA/Mandiri/Kas
   Tunai) di config `bankGaji` ({KUNCI: {nama, sumber}}) → dipakai `gaji.sumberBank` (tabel status kas Gaji Bulan Ini & Depan)
   dan jadi pilihan berikutnya; nama bank ditulis apa adanya di GBD; `pegawaibaru.tambahBankKeTabel` menambah

@@ -17,7 +17,8 @@
 //
 // THR otomatis (keputusan Andre 26 Nov 2026): nominal tetap per pegawai (bawaan Rp500.000, bisa diubah di menu),
 // hanya pegawai berstatus AKTIF di sheet PEGAWAI (spreadsheet PERFORMA PEGAWAI, Dashboard Internal):
-//   gajian 2 Desember → pegawai Kristen Protestan/Katolik; gajian tanggal 2 bulan Idul Fitri → pegawai Islam.
+//   gajian 2 Desember → pegawai Kristen Protestan/Katolik; gajian tanggal 2 bulan Idul Fitri → pegawai Islam;
+//   gajian tanggal 2 bulan Nyepi → Hindu, bulan Waisak → Buddha, bulan Imlek → Konghucu (keputusan Andre 5 Des 2026).
 // Hanya sel THR yang KOSONG/0 yang diisi (isian manual tidak ditimpa). Dijalankan saat menu dibuka dan berkala oleh
 // server. Nilai yang diisi otomatis dicatat per ID spreadsheet + nama (data/config.json › thrOtomatis).
 //
@@ -52,6 +53,28 @@ const AGAMA_ISLAM = new Set(["ISLAM"]);
 // pemerintah menetapkan lain. 2026: 20 Mar, 2027: ±9 Mar, 2028: ±26 Feb, 2029: ±14 Feb, 2030: ±4 Feb,
 // 2031: ±24 Jan, 2032: ±14 Jan, 2033: ±2 Jan & ±23 Des, 2034: ±12 Des, 2035: ±1 Des.
 const BULAN_IDUL_FITRI = { 2026: [3], 2027: [3], 2028: [2], 2029: [2], 2030: [2], 2031: [1], 2032: [1], 2033: [1, 12], 2034: [12], 2035: [12] };
+// Hari raya Hindu, Buddha, Konghucu (keputusan Andre 5 Des 2026: THR di gajian tanggal 2 bulan hari raya masing-masing,
+// sama polanya dengan agama lain). Bulan dari kalender libur nasional (SKB 2027: Imlek 6 Feb, Nyepi 8 Mar, Waisak 20 Mei);
+// tahun lain perkiraan kalender — perbarui bila SKB menetapkan lain.
+// Nyepi: 2026 19 Mar, 2027 8 Mar, 2028 26 Mar, 2029 15 Mar, 2030 5 Mar, 2031 24 Mar, 2032 11 Mar, 2033 31 Mar, 2034 20 Mar, 2035 11 Mar.
+const BULAN_NYEPI = { 2026: [3], 2027: [3], 2028: [3], 2029: [3], 2030: [3], 2031: [3], 2032: [3], 2033: [3], 2034: [3], 2035: [3] };
+// Waisak: 2026 31 Mei, 2027 20 Mei, 2028 9 Mei, 2029 28 Mei, 2030 17 Mei, 2031 7 Mei, 2032 25 Mei, 2033 14 Mei, 2034 2 Jun, 2035 22 Mei.
+const BULAN_WAISAK = { 2026: [5], 2027: [5], 2028: [5], 2029: [5], 2030: [5], 2031: [5], 2032: [5], 2033: [5], 2034: [6], 2035: [5] };
+// Imlek: 2026 17 Feb, 2027 6 Feb, 2028 26 Jan, 2029 13 Feb, 2030 3 Feb, 2031 23 Jan, 2032 11 Feb, 2033 31 Jan, 2034 19 Feb, 2035 8 Feb.
+const BULAN_IMLEK = { 2026: [2], 2027: [2], 2028: [1], 2029: [2], 2030: [2], 2031: [1], 2032: [2], 2033: [1], 2034: [2], 2035: [2] };
+const AGAMA_HINDU = new Set(["HINDU"]);
+const AGAMA_BUDDHA = new Set(["BUDDHA", "BUDHA", "BUDDHIS", "BUDDHISME"]);
+const AGAMA_KONGHUCU = new Set(["KONGHUCU", "KONG HU CU", "KHONGHUCU", "KONGHUCHU", "KHONG HU CU", "KONFUSIUS", "KONFUSIANISME"]);
+const NATAL_TIAP_TAHUN = new Proxy({}, { get: (_, k) => (/^\d{4}$/.test(String(k)) ? [12] : undefined) });
+/** Aturan THR per hari raya: agama penerima + bulan gajian (tanggal 2) per tahun. */
+const JENIS_THR = [
+  { kunci: "natal", jenis: "Natal", kelompok: "Kristen/Katolik", agama: AGAMA_NATAL, tabel: NATAL_TIAP_TAHUN, keterangan: "gajian 2 Desember" },
+  { kunci: "idulFitri", jenis: "Idul Fitri", kelompok: "Islam", agama: AGAMA_ISLAM, tabel: BULAN_IDUL_FITRI, keterangan: "gajian tanggal 2 bulan Idul Fitri" },
+  { kunci: "nyepi", jenis: "Nyepi", kelompok: "Hindu", agama: AGAMA_HINDU, tabel: BULAN_NYEPI, keterangan: "gajian tanggal 2 bulan Nyepi" },
+  { kunci: "waisak", jenis: "Waisak", kelompok: "Buddha", agama: AGAMA_BUDDHA, tabel: BULAN_WAISAK, keterangan: "gajian tanggal 2 bulan Waisak" },
+  { kunci: "imlek", jenis: "Imlek", kelompok: "Konghucu", agama: AGAMA_KONGHUCU, tabel: BULAN_IMLEK, keterangan: "gajian tanggal 2 bulan Imlek" },
+];
+const jenisThrAgama = (agama) => JENIS_THR.find((j) => j.agama.has(norm(agama))) || null;
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 // Kolom yang boleh diedit manual dari dashboard (judul di sheet; boleh beberapa ejaan).
 const EDITABLE = {
@@ -114,13 +137,15 @@ function infoGajian(title) {
   const { m, y } = bulanSpreadsheet(title);
   const bm = m === 12 ? 1 : m + 1;
   const by = m === 12 ? y + 1 : y;
-  const tabel = BULAN_IDUL_FITRI[by];
-  return {
-    bulan: bm, tahun: by, label: `2 ${BULAN[bm - 1]} ${by}`,
-    natal: bm === 12,
-    idulFitri: !!(tabel && tabel.includes(bm)),
-    tabelIdulFitriAda: !!tabel,
-  };
+  const info = { bulan: bm, tahun: by, label: `2 ${BULAN[bm - 1]} ${by}`, berlaku: [], tabelKurang: [] };
+  for (const j of JENIS_THR) {
+    const tabel = j.tabel[by];
+    info[j.kunci] = !!(tabel && tabel.includes(bm));
+    if (info[j.kunci]) info.berlaku.push(j);
+    if (!tabel) info.tabelKurang.push(j.jenis);
+  }
+  info.tabelIdulFitriAda = !info.tabelKurang.includes("Idul Fitri");
+  return info;
 }
 
 /** Hari kerja (Senin–Sabtu) dari tanggal 1 s/d SEBELUM tanggal iso (hari yang belum dijalani pegawai baru). */
@@ -205,17 +230,16 @@ function dataThrPegawai(peg, k) {
 }
 /** Gajian THR berikutnya untuk satu agama, mulai dari gajian {bulan, tahun}; null bila agama itu tidak mendapat THR otomatis. */
 function gajianThrBerikutnya(agama, dari) {
-  const a = norm(agama);
-  if (AGAMA_NATAL.has(a)) return { bulan: 12, tahun: dari.tahun, label: `2 Desember ${dari.tahun}`, jenis: "Natal" };
-  if (AGAMA_ISLAM.has(a)) {
-    for (const [th, daftar] of Object.entries(BULAN_IDUL_FITRI).sort((x, y) => +x[0] - +y[0])) {
-      for (const b of daftar.slice().sort((x, y) => x - y)) {
-        if (+th > dari.tahun || (+th === dari.tahun && b >= dari.bulan)) return { bulan: b, tahun: +th, label: `2 ${BULAN[b - 1]} ${th}`, jenis: "Idul Fitri" };
-      }
+  const j = jenisThrAgama(agama);
+  if (!j) return null;
+  for (let th = dari.tahun; th <= dari.tahun + 12; th++) {
+    const daftar = j.tabel[th];
+    if (!daftar) continue;
+    for (const b of daftar.slice().sort((x, y) => x - y)) {
+      if (th > dari.tahun || b >= dari.bulan) return { bulan: b, tahun: th, label: `2 ${BULAN[b - 1]} ${th}`, jenis: j.jenis };
     }
-    return { bulan: null, tahun: null, label: null, jenis: "Idul Fitri" };
   }
-  return null;
+  return { bulan: null, tahun: null, label: null, jenis: j.jenis };
 }
 function catatanMasuk() {
   const c = cfg.getStoredConfig();
@@ -288,8 +312,17 @@ function barisAkhirPegawai(gbd) {
 async function prosesThr(id, title, gbd, tulis, peg) {
   const g = infoGajian(title);
   const nominal = nominalThr();
-  const hasil = { gajian: g.label, natal: g.natal, idulFitri: g.idulFitri, nominal, penerima: [], diisi: [], diperbarui: [], catatan: [] };
-  if (!g.tabelIdulFitriAda) hasil.catatan.push(`Bulan Idul Fitri tahun ${g.tahun} belum ada di daftar dashboard — THR Idul Fitri tidak bisa diisi otomatis.`);
+  const hasil = {
+    gajian: g.label, natal: g.natal, idulFitri: g.idulFitri, nyepi: g.nyepi, waisak: g.waisak, imlek: g.imlek, nominal,
+    berlaku: g.berlaku.map((j) => ({ jenis: j.jenis, kelompok: j.kelompok })),
+    aturan: JENIS_THR.map((j) => ({ jenis: j.jenis, kelompok: j.kelompok, keterangan: j.keterangan })),
+    agamaInfo: Object.fromEntries(AGAMA_PILIHAN.map((a) => {
+      const j = jenisThrAgama(a);
+      return [norm(a), j ? { jenis: j.jenis, keterangan: j.keterangan, sekarang: !!g[j.kunci] } : null];
+    })),
+    penerima: [], diisi: [], diperbarui: [], catatan: [],
+  };
+  if (g.tabelKurang.length) hasil.catatan.push(`Bulan ${g.tabelKurang.join(", ")} tahun ${g.tahun} belum ada di daftar dashboard — THR ${g.tabelKurang.join("/")} tidak bisa diisi otomatis.`);
   const judul = gbd.nilai[0] || [];
   const iNama = kolomIndex(judul, ["PEGAWAI"]);
   const iThr = kolomIndex(judul, ["THR"]);
@@ -308,7 +341,8 @@ async function prosesThr(id, title, gbd, tulis, peg) {
     const p = dataThrPegawai(peg, norm(nama));
     const thr = angka(r[iThr]);
     const rumus = teks((gbd.rumus[i] || [])[iThr]);
-    const agamaOk = p && ((g.natal && AGAMA_NATAL.has(p.agama)) || (g.idulFitri && AGAMA_ISLAM.has(p.agama)));
+    const jp = p ? jenisThrAgama(p.agama) : null;
+    const agamaOk = !!(jp && g[jp.kunci]);
     const berhak = !!(agamaOk && p.status === "AKTIF");
     if (berhak) hasil.penerima.push(nama);
     const sel = `'${SHEET}'!${colLetter(iThr)}${i + 1}`;
@@ -323,7 +357,7 @@ async function prosesThr(id, title, gbd, tulis, peg) {
     } else if (berhak && thr && thr !== nominal) {
       hasil.catatan.push(`${nama}: THR ${thr.toLocaleString("id-ID")} diisi manual (bukan ${nominal.toLocaleString("id-ID")}) — dibiarkan.`);
     } else if (!berhak && thr) {
-      const alasan = !g.natal && !g.idulFitri ? `gajian ${g.label} bukan bulan THR`
+      const alasan = !g.berlaku.length ? `gajian ${g.label} bukan bulan THR`
         : !p ? "nama tidak ada di sheet PEGAWAI"
         : p.status !== "AKTIF" ? `status ${p.status || "kosong"} di sheet PEGAWAI`
         : `agama ${p.agama || "kosong"} tidak mendapat THR bulan ini`;
@@ -777,9 +811,9 @@ function tambahPegawai(body) {
     const thrNext = gajianThrBerikutnya(agama, { bulan: gajian.bulan, tahun: gajian.tahun });
     const pBaru = data.pegawai.find((x) => x.baris === baru);
     const thr = !thrNext
-      ? { ada: false, teks: `Agama ${agama} belum punya aturan THR otomatis (aturan saat ini: Natal untuk Kristen/Katolik, Idul Fitri untuk Islam).` }
+      ? { ada: false, teks: `Agama ${agama} belum punya aturan THR otomatis.` }
       : !thrNext.label
-        ? { ada: true, teks: `THR Idul Fitri: bulan Idul Fitri berikutnya belum ada di tabel dashboard.` }
+        ? { ada: true, teks: `THR ${thrNext.jenis}: bulan ${thrNext.jenis} berikutnya belum ada di tabel dashboard.` }
         : data.thr.diisi.includes(nama) || (pBaru && pBaru.thr && thrNext.bulan === gajian.bulan && thrNext.tahun === gajian.tahun)
           ? { ada: true, sekarang: true, gajian: thrNext.label, teks: `THR ${thrNext.jenis} ${(pBaru && pBaru.thr ? pBaru.thr : nominalThr()).toLocaleString("id-ID")} langsung diisi — dibayar bersama gaji ${thrNext.label}.` }
           : { ada: true, sekarang: false, gajian: thrNext.label, teks: `THR ${thrNext.jenis} akan diisi otomatis untuk gajian ${thrNext.label}.` };
@@ -935,5 +969,5 @@ function ubahStatus(body) {
 module.exports = {
   load, ubah, aturNominalThr, tambahPegawai, ubahStatus, isiThrOtomatis, infoGajian, prosesThr, hariKerjaSampai, hariKerjaSebelum, kurangSetahun, tglKeIso,
   gajianThrBerikutnya, AGAMA_PILIHAN, normalRekening,
-  BULAN_IDUL_FITRI, NOMINAL_THR_BAWAAN, TARIF_HARIAN_BERHENTI,
+  BULAN_IDUL_FITRI, BULAN_NYEPI, BULAN_WAISAK, BULAN_IMLEK, JENIS_THR, jenisThrAgama, NOMINAL_THR_BAWAAN, TARIF_HARIAN_BERHENTI,
 };
