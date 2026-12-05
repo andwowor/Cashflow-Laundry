@@ -4327,6 +4327,16 @@ const GJ_POTONGAN = [
   ["potKerugian", "Potongan kerugian"], ["potLain", "Potongan lain-lain"],
 ];
 
+/** Jam lembur (kolom JAM LEMBUR) dalam teks, mis. "8 jam" / "2,5 jam". */
+function gjJam(n) {
+  return `${(Number(n) || 0).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jam`;
+}
+/** Total jam lembur semua pegawai; null bila kolom JAM LEMBUR tidak ada di sheet. */
+function gjTotalJam(pegawai) {
+  const ada = (pegawai || []).filter((p) => p.jamLembur != null);
+  return ada.length ? ada.reduce((a, p) => a + (Number(p.jamLembur) || 0), 0) : null;
+}
+
 function gjRp(n) {
   const v = Math.round(Number(n) || 0);
   return (v < 0 ? "−" : "") + "Rp" + Math.abs(v).toLocaleString("id-ID");
@@ -4353,11 +4363,14 @@ function gjRender() {
   $("#gj-meta").textContent = `${d.spreadsheet.title} · dimuat ${d.dimuat}` + (d.updateHarian ? ` · saldo kas dari update harian ${d.updateHarian}` : "");
   const r = d.ringkas;
   const kurang = d.status.filter((s) => !s.cukup);
+  $("#gj-ringkas").classList.toggle("lima", gjTotalJam(d.pegawai) != null);
   $("#gj-ringkas").innerHTML = `
     <div class="ks-kartu ks-utama"><div class="ks-label">Total gaji dibayar (THP)</div>
       <div class="ks-angka">${gjRp(r.totalThp)}</div><div class="ks-sub">${r.dibayar} dari ${r.jumlahPegawai} pegawai</div></div>
     <div class="ks-kartu"><div class="ks-label">Total pendapatan</div><div class="ks-angka">${gjRp(r.totalPendapatan)}</div></div>
-    <div class="ks-kartu"><div class="ks-label">Total potongan</div><div class="ks-angka neg">${gjRp(-r.totalPotongan)}</div></div>
+    <div class="ks-kartu"><div class="ks-label">Total potongan</div><div class="ks-angka neg">${gjRp(-r.totalPotongan)}</div></div>${
+      gjTotalJam(d.pegawai) != null ? `
+    <div class="ks-kartu"><div class="ks-label">Total jam lembur</div><div class="ks-angka">${gjJam(gjTotalJam(d.pegawai))}</div></div>` : ""}
     <div class="ks-kartu"><div class="ks-label">Status saldo kas</div>${
       kurang.length
         ? `<div class="ks-angka neg kecil">Kurang di ${kurang.length} rekening</div><div class="ks-sub">${escapeHtml(kurang.map((s) => s.nama).join(", "))}</div>`
@@ -4424,7 +4437,7 @@ function gjKartuHtml(p, opsi) {
     list
       .map(([k, label]) => {
         const v = p[k] || 0;
-        let extra = k === "lembur" && p.jamLembur ? ` <span class="gj-kecil">(${Number(p.jamLembur).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jam)</span>` : "";
+        let extra = k === "lembur" && p.jamLembur ? ` <span class="gj-kecil">(${gjJam(p.jamLembur)})</span>` : "";
         if (o.depan && k === "thr" && v) extra += p.thrOtomatis ? ' <span class="kb-tag hijau">otomatis</span>' : ' <span class="kb-tag abu">manual</span>';
         if (o.depan && k === "potKasbon" && p.kasbon) {
           const kb = p.kasbon;
@@ -4506,7 +4519,10 @@ function gjKartuHtml(p, opsi) {
               </div>${kasbonHtml}`
             : `<div class="gj-kecil" style="margin-top:8px">${escapeHtml(o.kosong || "Tidak ada gaji.")}</div>`
         }
-        ${p.sisaKasbon != null ? `<div class="gj-kaki">Sisa kasbon: <b>${gjRp(p.sisaKasbon || 0)}</b></div>` : ""}
+        ${p.jamLembur != null || p.sisaKasbon != null ? `<div class="gj-kaki">${[
+          p.jamLembur != null ? `Jam lembur: <b>${gjJam(p.jamLembur)}</b>` : "",
+          p.sisaKasbon != null ? `Sisa kasbon: <b>${gjRp(p.sisaKasbon || 0)}</b>` : "",
+        ].filter(Boolean).join(" · ")}</div>` : ""}
       </div>`;
 }
 
@@ -4778,10 +4794,13 @@ function gjdRender() {
   $("#gjd-meta").textContent = `${d.spreadsheet.title} · dimuat ${d.dimuat}` + (d.updateHarian ? ` · saldo kas dari update harian ${d.updateHarian}` : "");
   const r = d.ringkas;
   const kurang = d.status.filter((s) => !s.cukup);
+  $("#gjd-ringkas").classList.toggle("lima", gjTotalJam(d.pegawai) != null);
   $("#gjd-ringkas").innerHTML = `
     <div class="ks-kartu ks-utama"><div class="ks-label">Total gaji dibayar ${escapeHtml(d.gajian)}</div>
       <div class="ks-angka">${gjRp(r.totalThp)}</div><div class="ks-sub">${r.dibayar} dari ${r.jumlahPegawai} pegawai</div></div>
-    <div class="ks-kartu"><div class="ks-label">Total THR</div><div class="ks-angka">${gjRp(r.totalThr)}</div></div>
+    <div class="ks-kartu"><div class="ks-label">Total THR</div><div class="ks-angka">${gjRp(r.totalThr)}</div></div>${
+      gjTotalJam(d.pegawai) != null ? `
+    <div class="ks-kartu"><div class="ks-label">Total jam lembur</div><div class="ks-angka">${gjJam(gjTotalJam(d.pegawai))}</div></div>` : ""}
     <div class="ks-kartu"><div class="ks-label">Total potongan</div><div class="ks-angka neg">${gjRp(-r.totalPotongan)}</div></div>
     <div class="ks-kartu"><div class="ks-label">Status saldo kas</div>${
       kurang.length

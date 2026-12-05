@@ -744,6 +744,7 @@ a.btn-ghost { text-decoration: none; display: inline-flex; align-items: center; 
 
 /* ===================== Kas Sewa Gedung ===================== */
 .ks-saldo { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1.4fr; gap: 12px; margin-top: 12px; }
+.ks-saldo.lima { grid-template-columns: 1.3fr 1fr 1fr 1fr 1.4fr; } /* Gaji: + kartu Total jam lembur */
 .ks-kartu { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; background: #fffdf8; min-width: 0; }
 .ks-utama { background: var(--teal-soft); border-color: #cfe3e6; }
 .ks-label { font-size: 12px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; }
@@ -767,9 +768,9 @@ a.btn-ghost { text-decoration: none; display: inline-flex; align-items: center; 
 #ks-grid td.ks-ket { white-space: normal; min-width: 180px; max-width: 360px; }
 #ks-grid tr.ks-baru td { background: var(--gold-soft) !important; }
 .ks-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--teal-soft); color: var(--teal-dark); }
-@media (max-width: 900px) { .ks-saldo { grid-template-columns: 1fr 1fr; } .ks-utama { grid-column: 1 / -1; } }
+@media (max-width: 900px) { .ks-saldo, .ks-saldo.lima { grid-template-columns: 1fr 1fr; } .ks-utama { grid-column: 1 / -1; } }
 @media (max-width: 560px) {
-  .ks-saldo { grid-template-columns: 1fr; gap: 8px; }
+  .ks-saldo, .ks-saldo.lima { grid-template-columns: 1fr; gap: 8px; }
   .ks-kartu { padding: 10px 12px; }
   .ks-utama .ks-angka { font-size: 26px; }
   .ks-angka { font-size: 19px; }
