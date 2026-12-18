@@ -1200,9 +1200,13 @@ async function loadMonBiaya(refresh) {
     if (MONBIAYA.receiptError) {
       showLog(
         $("#monbiaya-result"),
-        "⚠ Folder receipt di Google Drive tidak bisa dibaca, jadi nomor tidak bisa diklik: " +
-          MONBIAYA.receiptError +
-          "\nBagikan folder receipt ke email service account (lihat tab Pengaturan) sebagai Viewer.",
+        MONBIAYA.receiptErrorJaringan
+          ? "⚠ Foto receipt belum bisa dimuat karena server dashboard sedang tidak tersambung ke Google (gangguan internet/DNS, " +
+            "mis. VPN sedang menyambung ulang atau Mac baru bangun). Daftar biaya tetap tampil; klik Muat ulang sebentar lagi.\nRincian: " +
+            MONBIAYA.receiptError
+          : "⚠ Folder receipt di Google Drive tidak bisa dibaca, jadi nomor tidak bisa diklik: " +
+            MONBIAYA.receiptError +
+            "\nBagikan folder receipt ke email service account (lihat tab Pengaturan) sebagai Viewer.",
         true
       );
     }

@@ -206,6 +206,7 @@ async function list(opts = {}) {
     receiptCount: out.filter((r) => r.receipt).length,
     receiptTotal: rcIndex.count,
     receiptError: rcIndex.error,
+    receiptErrorJaringan: !!rcIndex.errorJaringan,
   };
 }
 

@@ -71,6 +71,12 @@ async function listChildren(drive, parentId, foldersOnly) {
  * Indeks receipt dari Drive (di-cache). Tidak pernah melempar error: bila Drive
  * gagal diakses, kembalikan indeks kosong + pesan error agar pemanggil tetap jalan.
  */
+const RETRY_GAGAL_MS = 30 * 1000;
+/** true bila pesan galat menandakan server tidak tersambung ke internet/Google (bukan soal izin). */
+function galatJaringan(pesan) {
+  return /ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|getaddrinfo|socket hang up|network/i.test(String(pesan || ""));
+}
+
 async function loadIndex(force = false) {
   if (!force && Date.now() - _cache.at < CACHE_MS) return _cache;
 
@@ -105,7 +111,11 @@ async function loadIndex(force = false) {
     error = err.message || String(err);
   }
 
-  _cache = { at: Date.now(), byFull, byLoose, byId, count: byId.size, error };
+  // Gangguan jaringan (DNS/koneksi putus, mis. VPN menyambung ulang atau Mac baru bangun) bukan masalah izin folder:
+  // ditandai terpisah dan tidak di-cache lama — dicoba lagi 30 detik kemudian.
+  const jaringan = !!error && galatJaringan(error);
+  const at = error ? Date.now() - CACHE_MS + RETRY_GAGAL_MS : Date.now();
+  _cache = { at, byFull, byLoose, byId, count: byId.size, error, errorJaringan: jaringan };
   return _cache;
 }
 
@@ -139,4 +149,4 @@ async function openStream(fileId) {
   return res.data;
 }
 
-module.exports = { loadIndex, findIn, getById, openStream, parseName, parseNominal, normKet, FOLDER_ID };
+module.exports = { galatJaringan, loadIndex, findIn, getById, openStream, parseName, parseNominal, normKet, FOLDER_ID };
