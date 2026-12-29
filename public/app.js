@@ -3381,7 +3381,7 @@ async function tunnelCopy(link, url) {
   }
 }
 
-function renderTunnelUrl(out, url, started) {
+function renderTunnelUrl(out, url, started, tetap) {
   out.innerHTML =
     `<div class="tunnel-box">` +
     `<p class="hint">${started ? "✔ Tunnel dinyalakan." : "✔ Tunnel sedang online."} ` +
@@ -3390,7 +3390,11 @@ function renderTunnelUrl(out, url, started) {
     `<a class="tunnel-url" href="#" title="Klik untuk menyalin">${escapeHtml(url)}</a>` +
     `<a class="btn-ghost tunnel-open" href="${escapeHtml(url)}" target="_blank" rel="noopener">Buka ↗</a>` +
     `</div>` +
-    `<p class="hint">Alamat ini berubah tiap kali tunnel dinyalakan ulang — selalu pakai yang terbaru.</p>` +
+    `<p class="hint">${
+      tetap
+        ? "Alamat ini tetap, jadi cukup dipasang sekali di HP."
+        : "Alamat ini berubah tiap kali tunnel dinyalakan ulang — selalu pakai yang terbaru."
+    }</p>` +
     `</div>`;
   const link = out.querySelector(".tunnel-url");
   link.addEventListener("click", (e) => {
@@ -3411,7 +3415,7 @@ $("#btn-tunnel").addEventListener("click", async () => {
       r = await api("/api/tunnel/start", { method: "POST" });
     }
     if (r.url) {
-      renderTunnelUrl(out, r.url, !!r.started);
+      renderTunnelUrl(out, r.url, !!r.started, !!r.tetap);
     } else if (r.code === "NO_PM2") {
       out.innerHTML = `<p class="error">${escapeHtml(r.error || "pm2 tidak ditemukan.")}</p>` + tunnelManualHint();
     } else {

@@ -39,6 +39,7 @@ const robotjobs = require("./src/robotjobs");
 const transaksiharian = require("./src/transaksiharian");
 const { MODEL } = require("./src/claude");
 const auth = require("./src/auth");
+const loginlimit = require("./src/loginlimit");
 
 const app = express();
 app.set("trust proxy", 1); // hormati X-Forwarded-Proto di belakang proxy hosting (Render dsb.)
@@ -56,9 +57,18 @@ app.post("/api/login", (req, res) => {
       error: "Login belum dikonfigurasi. Set DASHBOARD_PASSWORD di environment/.env lalu restart.",
     });
   }
+  const tahan = loginlimit.sisaMenit(req.ip);
+  if (tahan) {
+    return res.status(429).json({
+      ok: false,
+      error: `Terlalu banyak percobaan login yang salah. Coba lagi ${tahan} menit lagi.`,
+    });
+  }
   if (!auth.checkCredentials(username, password)) {
+    loginlimit.catatGagal(req.ip);
     return res.status(401).json({ ok: false, error: "Username atau password salah." });
   }
+  loginlimit.hapus(req.ip);
   auth.setAuthCookie(req, res);
   res.json({ ok: true });
 });

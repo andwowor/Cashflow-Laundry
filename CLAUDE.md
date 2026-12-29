@@ -213,3 +213,6 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   jadi kartu per baris; label diambil dari judul kolom, jadi tabel lebar baru cukup ditambahkan ke daftar itu. Di Monitoring
   Biaya & Lapor Smartlink kotak robot turun ke bawah daftar, kecuali robot sedang berjalan/bertanya. Isian harus ≥ 16px
   (Safari iPhone memperbesar halaman bila lebih kecil).
+- **Alamat internet tetap** (29 Des 2026): Cloudflare named tunnel, proses pm2 `tunnel-kas`, config `~/.cloudflared/kas-laundry.yml` di Mac
+  (http2 karena VPN). `src/tunnel.js` membaca alamatnya dari berkas itu; tanpa proses/berkas itu jatuh ke quick tunnel lama (`tunnel`).
+  Karena alamatnya publik, `src/loginlimit.js` menahan satu IP 15 menit setelah 10 kali salah login.

@@ -17,6 +17,21 @@ const URL_RE = /https:\/\/[a-z0-9][a-z0-9-]*\.trycloudflare\.com/gi;
 const TUNNEL_NAME = process.env.TUNNEL_PM2_NAME || "tunnel";
 const APP_PORT = process.env.PORT || 3000;
 
+// Alamat tetap (named tunnel): proses pm2 "tunnel-kas" memakai berkas config ini.
+// Alamatnya dibaca dari berkas itu, tidak ditulis di repo (repo ini publik).
+const TETAP_NAME = process.env.TUNNEL_TETAP_PM2_NAME || "tunnel-kas";
+const TETAP_CONFIG =
+  process.env.TUNNEL_TETAP_CONFIG || path.join(os.homedir(), ".cloudflared", "kas-laundry.yml");
+
+function alamatTetap() {
+  try {
+    const m = fs.readFileSync(TETAP_CONFIG, "utf8").match(/^\s*-?\s*hostname:\s*["']?([a-z0-9.-]+)["']?\s*$/im);
+    return m ? `https://${m[1]}` : null;
+  } catch {
+    return null;
+  }
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Kutip argumen shell dengan aman (mencegah injeksi lewat nama proses).
@@ -109,6 +124,12 @@ function defaultLogFiles() {
 // Status tunnel + URL terkini (URL terakhir yang muncul di log = yang aktif).
 async function readStatus() {
   const { available, list } = await pm2List();
+  const tetap = alamatTetap();
+  const procTetap = tetap && list.find((p) => p.name === TETAP_NAME);
+  if (procTetap) {
+    const status = (procTetap.pm2_env && procTetap.pm2_env.status) || null;
+    return { url: tetap, tetap: true, running: status === "online", status, pm2Available: available, hasProc: true, urlCount: 1 };
+  }
   const proc = findTunnelProc(list);
   const files = [];
   if (proc && proc.pm2_env) {
@@ -140,6 +161,14 @@ async function ensureTunnel() {
     );
     err.code = "NO_PM2";
     throw err;
+  }
+
+  if (before.tetap) {
+    await sh(`pm2 restart ${shq(TETAP_NAME)}`, 20000);
+    await sleep(3000);
+    const cur = await readStatus();
+    if (cur.running) return { ...cur, started: true };
+    throw new Error("Alamat tetap dashboard belum bisa dinyalakan. Coba klik lagi sebentar.");
   }
 
   // Bersihkan log lama supaya URL yang terbaca dijamin dari run terbaru.
