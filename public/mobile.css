@@ -1,0 +1,204 @@
+/* Tampilan HP (layar ≤ 760px). Tampilan komputer tidak memakai satu pun aturan di sini.
+   Pasangannya: mobile.js (menu bawah, label kartu tabel, "Selengkapnya"). */
+.hp-nav, .hp-tirai, .hp-lagi { display: none; }
+
+@media (max-width: 760px) {
+  :root { --hp-nav: 60px; --hp-aman: env(safe-area-inset-bottom, 0px); }
+  html { -webkit-text-size-adjust: 100%; }
+  body { overflow-x: hidden; overflow-x: clip; }
+  button, .tab, .subtab, label, summary, a { touch-action: manipulation; }
+
+  /* ---------- Kepala halaman: ringkas & menempel di atas ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 60;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px;
+  }
+  .brand { gap: 10px; }
+  .brand > div { min-width: 0; }
+  .brand-logo, .brand-mark { width: 36px; height: 36px; font-size: 18px; padding: 2px; }
+  .brand h1 { font-size: 17px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand h1[data-judul] { font-size: 0; }
+  .brand h1[data-judul]::before { content: attr(data-judul); font-size: 17px; }
+  .brand p { margin-top: 1px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---------- Menu lengkap: lembar yang naik dari bawah ---------- */
+  .tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; margin: 0;
+    display: none; grid-template-columns: 1fr 1fr; gap: 8px;
+    padding: 18px 14px calc(var(--hp-nav) + var(--hp-aman) + 14px);
+    max-height: 82vh; max-height: 82dvh; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--bg); border-radius: 20px 20px 0 0;
+    box-shadow: 0 0 0 100vmax rgba(8, 30, 35, 0.55);
+  }
+  body.hp-menu .tabs { display: grid; animation: hp-naik 0.18s ease; }
+  @keyframes hp-naik { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .tab {
+    min-height: 48px; padding: 8px 12px; font-size: 14px; text-align: left;
+    background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
+  }
+  .tab:hover { background: #fff; }
+  .tab.active { background: var(--teal); border-color: var(--teal); color: #fff; box-shadow: none; }
+  .tab.logout, .tab.logout:hover {
+    grid-column: 1 / -1; margin: 4px 0 0; text-align: center;
+    background: var(--err-soft); border-color: #f2c0b7; color: #8e2a20;
+  }
+  body.hp-menu { overflow: hidden; }
+  body.hp-menu .hp-tirai { display: block; position: fixed; inset: 0; z-index: 1; }
+
+  /* ---------- Bilah menu bawah ---------- */
+  .hp-nav {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 70;
+    height: calc(var(--hp-nav) + var(--hp-aman)); padding-bottom: var(--hp-aman);
+    background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(15, 60, 70, 0.08);
+  }
+  .hp-nav button {
+    position: relative; border: none; background: none; padding: 7px 2px 5px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    color: var(--ink-soft); font-size: 11.5px; font-weight: 600; -webkit-tap-highlight-color: transparent;
+  }
+  .hp-nav button::after { content: attr(data-nama); }
+  .hp-nav svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .hp-nav button.aktif { color: var(--teal); font-weight: 800; }
+  .hp-nav i { /* tanda jumlah */
+    position: absolute; top: 3px; left: calc(50% + 5px); min-width: 17px; padding: 0 4px;
+    border-radius: 999px; background: #e0352b; color: #fff; font: 800 10.5px/17px var(--font); text-align: center;
+  }
+  .hp-nav i:empty { display: none; }
+  /* Papan ketik terbuka: bilah bawah menyingkir agar isian terlihat. */
+  body.hp-ketik .hp-nav { display: none; }
+
+  /* ---------- Isi halaman ---------- */
+  main { padding: 12px 12px calc(var(--hp-nav) + var(--hp-aman) + 24px); }
+  .card { padding: 15px 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 18px; }
+  .grid-2 { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .sync-box { padding: 16px; gap: 14px; margin-bottom: 12px; border-radius: var(--radius-sm); }
+  .sync-box h2 { font-size: 18px; }
+  .sync-box p { display: none; }
+  .last-sync { margin: 0 0 12px; }
+  .btn-primary, .btn-ghost { min-height: 44px; }
+  .btn-big { padding: 12px 16px; font-size: 16px; }
+  a.btn-ghost { justify-content: center; }
+  .btn-mini { min-width: 44px; min-height: 40px; }
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; accent-color: var(--teal); flex: 0 0 auto; }
+
+  /* Safari iPhone memperbesar halaman bila huruf isian < 16px. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea { font-size: 16px !important; }
+
+  /* Baris isian: label di kiri, kotak isian memenuhi sisanya. */
+  .upload-row { gap: 10px; }
+  .upload-row > label.hint { flex: 0 0 92px; }
+  .upload-row > span.hint { flex: 1 1 100%; }
+  .upload-row > select, .upload-row > input:not([type="file"]) {
+    flex: 1 1 calc(100% - 102px); width: auto; min-width: 0 !important; max-width: calc(100% - 102px) !important;
+  }
+  .upload-row > input[type="text"]:first-child { flex-basis: 100%; max-width: 100% !important; }
+  .upload-row > input[type="file"] { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+  .upload-row > .btn-primary, .upload-row > .btn-ghost { flex: 1 1 auto; }
+  .dropzone { min-width: 0; flex-basis: 100%; padding: 14px; }
+  .dz-text { display: none; } /* tarik-lepas & Ctrl+V hanya ada di komputer */
+  .dropzone input[type="file"], .upload-row > input[type="file"] { width: 100%; font-size: 14px; }
+  input[type="file"]::file-selector-button {
+    font: 700 14px var(--font); min-height: 42px; padding: 0 14px; margin-right: 10px;
+    border: 1.5px solid var(--teal); border-radius: 11px; background: #fff; color: var(--teal-dark);
+  }
+  .actions > input[type="text"] { max-width: 100% !important; }
+
+  /* Sub menu: satu baris yang bisa digeser. */
+  .subtabs { flex-wrap: nowrap; overflow-x: auto; margin: 0 -12px 12px; padding: 0 12px 4px; scrollbar-width: none; }
+  .subtabs::-webkit-scrollbar { display: none; }
+  .subtab { flex: 0 0 auto; min-height: 42px; }
+
+  /* Penjelasan panjang dipotong; "Selengkapnya" membukanya. */
+  .hp-potong:not(.hp-buka) {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-bottom: 0;
+  }
+  .hp-lagi {
+    display: block; align-self: flex-start; border: none; background: none; padding: 6px 0 10px; min-height: 34px;
+    color: var(--teal); font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+
+  /* ---------- Tabel yang tetap tabel ---------- */
+  #tab-monitor table { font-size: 12.5px; }
+  #tab-monitor th, #tab-monitor td { padding: 9px 7px; }
+  #tab-monitor td.num { white-space: nowrap; }
+  #tab-monitor .card { padding-left: 10px; padding-right: 10px; }
+  #al-grid td.al-metric, #al-grid th.al-metric { min-width: 122px; max-width: 132px; }
+
+  /* ---------- Tabel lebar → kartu per baris ---------- */
+  .table-wrap:has(> .hp-kartu) { border: none; overflow: visible; border-radius: 0; }
+  .hp-kartu, .hp-kartu tbody, .hp-kartu tr { display: block; width: 100% !important; min-width: 0 !important; }
+  .hp-kartu thead { display: none; }
+  .hp-kartu tbody tr {
+    border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff;
+    margin-bottom: 10px; padding: 8px 12px;
+  }
+  .hp-kartu tbody td {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    width: 100%; min-width: 0 !important; max-width: none !important; padding: 5px 0 !important; border: none;
+    white-space: normal !important; text-align: right !important; background: none !important; overflow-wrap: anywhere;
+  }
+  .hp-kartu tbody td:empty { display: none; }
+  .hp-kartu tbody td::before {
+    content: attr(data-label); flex: 0 0 auto; max-width: 46%;
+    color: var(--ink-soft); font-size: 12.5px; font-weight: 600; text-align: left; text-transform: none;
+  }
+  .hp-kartu tbody td > input:not([type="checkbox"]), .hp-kartu tbody td > select {
+    flex: 1 1 0; width: 100% !important; min-width: 0 !important; text-align: left !important;
+  }
+  .hp-kartu tr.ks-baru { background: var(--gold-soft); }
+
+  /* Judul & nominal kartu ditonjolkan (kelas diberi mobile.js dari judul kolom). */
+  .hp-kartu:not(.hp-isian) tbody td.hp-judul { font-size: 15.5px; font-weight: 700; text-align: left !important; justify-content: flex-start; }
+  .hp-kartu:not(.hp-isian) tbody td.hp-judul:not(:has(select))::before { display: none; }
+  .hp-kartu:not(.hp-isian) tbody td.hp-nominal { font-size: 16px; font-weight: 800; }
+
+  /* Baris bercentang: kotak centang di pojok kanan atas, "Pilih semua" di atas daftar. */
+  .hp-kartu.hp-centang tbody tr { position: relative; }
+  .hp-kartu.hp-centang tbody td:first-child { position: absolute; top: 2px; right: 2px; width: auto; padding: 0 !important; z-index: 1; }
+  .hp-kartu.hp-centang tbody td:first-child::before { display: none; }
+  .hp-kartu.hp-centang tbody td:first-child input { width: 24px; height: 24px; margin: 10px; }
+  .hp-kartu.hp-centang tbody td:nth-child(2) { padding-right: 48px !important; min-height: 38px; justify-content: flex-start; }
+  .hp-kartu.hp-centang tbody tr:has(input:checked) { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
+  .hp-kartu.hp-centang thead { display: block; margin-bottom: 8px; }
+  .hp-kartu.hp-centang thead tr { display: block; }
+  .hp-kartu.hp-centang thead th { display: none; }
+  .hp-kartu.hp-centang thead th:first-child {
+    display: flex; align-items: center; gap: 10px; position: static; border: none; border-radius: 10px; padding: 9px 12px;
+  }
+  .hp-kartu.hp-centang thead th:first-child::after { content: "Pilih semua"; }
+
+  #monbiaya-grid td.mb-tgl-red { color: var(--err); }
+  #monbiaya-grid td.mb-subjek-yellow { color: #7a5512; }
+  .mb-btn, .mb-koreksi-save, .sl-status, .sl-edit, .sl-save, .sl-cancel { min-height: 40px; min-width: 48px; }
+  #monbiaya-grid td:has(> .mb-koreksi) { flex-wrap: wrap; }
+  #monbiaya-grid td:has(> .mb-koreksi)::before { flex-basis: 100%; max-width: none; }
+  #biaya-table td.subjek { font-weight: 700; }
+
+  /* Kolom tombol hapus baris isian */
+  .hp-isian tbody td:last-child:has(> .btn-mini) { justify-content: flex-end; }
+
+  #sl-grid tbody td, #monbiaya-grid tbody td { text-decoration: none; }
+  #monbiaya-grid td.mb-has-receipt, #monbiaya-grid td.mb-kode, #monbiaya-grid td.mb-copy { text-decoration: none; }
+  #settings-info td, #settings-info code { overflow-wrap: anywhere; }
+
+  /* Daftar biaya dulu, kotak robot di bawahnya — kecuali robot sedang berjalan/bertanya. */
+  #tab-monbiaya > .card, #tab-smartlink > .card { display: flex; flex-direction: column; align-items: stretch; }
+  #tab-monbiaya .table-wrap, #tab-smartlink .table-wrap { margin-top: 12px; }
+  body:not(:has(.tab.kf-robot-on, .tab.kf-robot-wait)) #tab-monbiaya > .card > .kf-box,
+  body:not(:has(.tab.kf-robot-on, .tab.kf-robot-wait)) #tab-smartlink > .card > .kf-box { order: 9; }
+
+  /* ---------- Jendela (modal) ---------- */
+  .img-modal-body { max-width: 94vw; max-height: 88dvh; overflow: auto; }
+  .kat-modal-body { width: 94vw; }
+  .setor-row { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .setor-opts label { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; font-size: 14px; }
+
+  .gj-grid { grid-template-columns: minmax(0, 1fr); }
+  .gjd-edit { min-height: 34px; }
+}
+@media (max-width: 360px) {
+  #tab-monitor table { font-size: 11.5px; }
+  #tab-monitor th, #tab-monitor td { padding: 8px 5px; }
+}

@@ -206,3 +206,10 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   **Undo** (`/api/proyeksi/berkas/undo` GET status / POST {id}): tiap simpan dari berkas mencatat angka lama per sel di
   `data/proyeksi_undo.json` (maks. 20, per ID spreadsheet, outlet + SUBJEK + a1). Undo bersifat tumpukan (yang terbaru
   dulu), mencari baris lewat SUBJEK, dan hanya mengembalikan sel yang nilainya MASIH sama dengan hasil upload.
+- **Tampilan HP** (`public/mobile.css` + `public/mobile.js`, permintaan Andre 29 Des 2026): aplikasi yang sama, hanya aktif di
+  layar ≤ 760px — tampilan komputer tidak boleh berubah. Bilah menu bawah (Beranda/Cek Biaya/Catat/Kas/Menu); "Menu" membuka
+  `.tabs` asli sebagai lembar bawah. Nama menu bawah & judul halaman ditulis sebagai atribut (tampil lewat CSS), bukan teks, agar
+  robot/skill yang mencari tombol tab lewat innerText tidak menemukan tombol kembar. Tabel lebar (daftar `KARTU` di mobile.js)
+  jadi kartu per baris; label diambil dari judul kolom, jadi tabel lebar baru cukup ditambahkan ke daftar itu. Di Monitoring
+  Biaya & Lapor Smartlink kotak robot turun ke bawah daftar, kecuali robot sedang berjalan/bertanya. Isian harus ≥ 16px
+  (Safari iPhone memperbesar halaman bila lebih kecil).

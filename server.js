@@ -107,7 +107,9 @@ app.get(["/", "/index.html"], (req, res) => {
           .send(
             html
               .replace('href="styles.css"', `href="styles.css?v=${v}"`)
+              .replace('href="mobile.css"', `href="mobile.css?v=${v}"`)
               .replace('src="app.js"', `src="app.js?v=${v}"`)
+              .replace('src="mobile.js"', `src="mobile.js?v=${v}"`)
           );
       })
     )

@@ -6,6 +6,9 @@
   <title>Masuk — Dashboard Kas Laundry</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="theme-color" content="#17697b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Kas Laundry" />
   <link rel="apple-touch-icon" href="/logo.jpeg" />
   <style>
     * { box-sizing: border-box; }
@@ -34,7 +37,7 @@
     p.sub { margin: 6px 0 20px; font-size: 13.5px; color: #5e7072; }
     label { display: block; font-size: 13.5px; font-weight: 600; margin: 14px 0 6px; color: #5e7072; }
     input {
-      width: 100%; padding: 12px 13px; font-size: 14.5px; border: 1.5px solid #e7ddc9;
+      width: 100%; padding: 12px 13px; font-size: 16px; border: 1.5px solid #e7ddc9;
       border-radius: 12px;
     }
     input:focus { outline: none; border-color: #17697b; box-shadow: 0 0 0 3px rgba(23,105,123,0.16); }
@@ -57,7 +60,7 @@
     </div>
     <p class="sub">Masuk untuk melanjutkan</p>
     <label for="u">Username</label>
-    <input id="u" name="username" autocomplete="username" autofocus />
+    <input id="u" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" autofocus />
     <label for="p">Password</label>
     <input id="p" name="password" type="password" autocomplete="current-password" />
     <button type="submit" id="btn">Masuk</button>
