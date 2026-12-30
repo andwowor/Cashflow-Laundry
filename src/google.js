@@ -2,8 +2,9 @@
 
 const { google } = require("googleapis");
 
+// Server uji (MODE_CEK_SAJA=1) hanya meminta izin baca, jadi Google sendiri yang menolak penulisan.
 const SCOPES = [
-  "https://www.googleapis.com/auth/spreadsheets",
+  "https://www.googleapis.com/auth/spreadsheets" + (process.env.MODE_CEK_SAJA === "1" ? ".readonly" : ""),
   "https://www.googleapis.com/auth/drive.readonly",
 ];
 

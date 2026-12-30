@@ -218,7 +218,7 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   Karena alamatnya publik, `src/loginlimit.js` menahan satu IP 15 menit setelah 10 kali salah login.
 - **Siap jalan di server** (tahap 1 agent harian, disetujui Andre 30 Des 2026; sewa server, pindah data, dan jadwal harian BELUM
   disetujui). `MODE_CEK_SAJA=1` di `.env` = server uji: `src/modecek.js` menolak (403) semua permintaan yang menulis, termasuk
-  GET `/api/gaji` & `/api/gaji-depan` (keduanya menulis saat dibuka) dan jadwal THR. Endpoint baru yang hanya membaca tetapi
+  GET `/api/gaji` & `/api/gaji-depan` (keduanya menulis saat dibuka) dan jadwal THR; `src/google.js` juga hanya meminta izin baca Sheets. Endpoint baru yang hanya membaca tetapi
   memakai POST harus didaftarkan di sana. Aturan yang sama dipakai tab dashboard robot saat "Cek saja" (tanda `ro` di cookie),
   jadi "Cek saja" ditahan server, bukan hanya prompt. Sisi Smartlink tetap hanya dijaga prompt + pemblokiran Enter/Escape.
   **Draf kas** (`src/kasdraf.js`, `data/kas_draf.json`, `/api/kas/draf{,/simpan,/update-harian}`): "Cek saja" input_kas menyimpan
