@@ -18,6 +18,8 @@ const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
 let _client = null;
 function client() {
+  // Pengaman biaya: dengan langganan aktif, tidak ada jalur kode yang boleh memanggil API berbayar.
+  if (langganan.aktif()) throw new Error("Langganan Claude aktif, jadi API berbayar tidak dipakai.");
   if (!_client) _client = new Anthropic(); // ANTHROPIC_API_KEY dari environment
   return _client;
 }
