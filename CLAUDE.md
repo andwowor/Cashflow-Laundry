@@ -216,8 +216,9 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
 - **Alamat internet tetap** (29 Des 2026): Cloudflare named tunnel, proses pm2 `tunnel-kas`, config `~/.cloudflared/kas-laundry.yml` di Mac
   (http2 karena VPN). `src/tunnel.js` membaca alamatnya dari berkas itu; tanpa proses/berkas itu jatuh ke quick tunnel lama (`tunnel`).
   Karena alamatnya publik, `src/loginlimit.js` menahan satu IP 15 menit setelah 10 kali salah login.
-- **Siap jalan di server** (tahap 1 agent harian, disetujui Andre 30 Des 2026; sewa server, pindah data, dan jadwal harian BELUM
-  disetujui). `MODE_CEK_SAJA=1` di `.env` = server uji: `src/modecek.js` menolak (403) semua permintaan yang menulis, termasuk
+- **Siap jalan di server**: sejak 30 Des 2026 21.41 WITA dashboard berjalan di server (alamat kas), dashboard Mac dikunci dengan
+  `MODE_CEK_SAJA=1`. Mac dan server tidak boleh sama-sama bisa menulis. Server memakai spreadsheet yang sama dengan Mac; fungsi
+  spreadsheet jangan pernah diubah (Andre, 30 Des 2026). Jadwal agent harian BELUM disetujui. `MODE_CEK_SAJA=1` di `.env` = server uji: `src/modecek.js` menolak (403) semua permintaan yang menulis, termasuk
   GET `/api/gaji` & `/api/gaji-depan` (keduanya menulis saat dibuka) dan jadwal THR; `src/google.js` juga hanya meminta izin baca Sheets. Endpoint baru yang hanya membaca tetapi
   memakai POST harus didaftarkan di sana. Aturan yang sama dipakai tab dashboard robot saat "Cek saja" (tanda `ro` di cookie),
   jadi "Cek saja" ditahan server, bukan hanya prompt. Sisi Smartlink tetap hanya dijaga prompt + pemblokiran Enter/Escape.
@@ -233,7 +234,7 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   diketik tidak dicatat di mana pun.
   **Pemasang** `deploy/vps/pasang.sh` (Ubuntu 22.04/24.04 x86_64, aman diulang) + `deploy/vps/ecosystem.config.js`; firewall hanya
   SSH, akun `laundry`, mulai dalam MODE_CEK_SAJA. Bila `.env` dari Mac disalin menimpa, jalankan ulang pemasang: baris
-  MODE_CEK_SAJA ditambahkan lagi. Jangan menyalakan mode menulis di server selagi Mac masih menulis.
+  MODE_CEK_SAJA ditambahkan lagi. Pasangan Mac/server hanya boleh satu yang menulis.
   **Mesin AI lewat langganan Claude** (keputusan Andre 30 Des 2026: tanpa biaya API; `src/langganan.js`): aktif bila
   `CLAUDE_CODE_OAUTH_TOKEN` ada di `.env` (diisi `deploy/vps/langganan.sh` dari `claude setup-token`; Mac tanpa token tetap memakai API).
   Robot (`agentLangganan` di `konfirmasi.js`) dan analisis gambar (`claude.askJson`) lalu berjalan lewat `claude -p` resmi, tanpa alat

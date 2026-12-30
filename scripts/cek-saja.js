@@ -1,7 +1,8 @@
 "use strict";
 
 // Menjalankan robot "Cek saja" dari server itu sendiri, tanpa membuka dashboard, lalu mencetak hasilnya.
-// Hanya untuk server uji (MODE_CEK_SAJA=1) dan SELALU cek saja; tidak ada pilihan "Jalankan".
+// SELALU cek saja; tidak ada pilihan "Jalankan". Aman juga saat server boleh menulis: penulisan
+// ke dashboard/spreadsheet ditahan server lewat tanda ro (src/modecek.js).
 //   node scripts/cek-saja.js [biaya|input_kas|…]
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
@@ -19,7 +20,6 @@ async function panggil(jalur, body) {
 }
 
 (async () => {
-  if (process.env.MODE_CEK_SAJA !== "1") throw new Error("Hanya untuk server dengan MODE_CEK_SAJA=1.");
   const { run } = await panggil("start", { job, dryRun: true });
   let st;
   let tanya = null;
