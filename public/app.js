@@ -1709,7 +1709,7 @@ function kfRenderResult(panel, run, k, box) {
 }
 
 // ---------- Laporan skill lain (umum) ----------
-const KF_STATUS_LABEL = { BERHASIL: "✅ berhasil", DILEWATI: "⏭ dilewati", GAGAL: "✘ gagal", INFO: "ℹ info" };
+const KF_STATUS_LABEL = { BERHASIL: "✅ berhasil", DILEWATI: "⏭ dilewati", GAGAL: "✘ gagal", INFO: "ℹ info", SIAP: "🟢 siap dikerjakan" };
 
 function kfRenderGeneric(panel, run, k, box) {
   panel.dataset.kind = "result";
@@ -1978,6 +1978,110 @@ $("#kf-login").addEventListener("click", async (e) => {
 });
 $("#kf-login-lihat").addEventListener("change", (e) => ($("#kf-login-teks").type = e.target.checked ? "text" : "password"));
 
+// ---------- Agent harian (Beranda) ----------
+let AG = null;
+let AG_TIMER = null;
+let AG_SEDANG = false;
+const AG_STATUS = {
+  antre: ["", "menunggu giliran"], berjalan: ["jalan", "sedang dikerjakan"], siap: ["siap", "siap disetujui"], kosong: ["", "tidak ada yang perlu dikerjakan"],
+  selesai: ["ok", "selesai"], gagal: ["gagal", "perlu dilihat"], tidak_dipilih: ["", "tidak dikerjakan"],
+};
+const AG_IKON = { SIAP: "🟢", BERHASIL: "✅", DILEWATI: "⏭", GAGAL: "✘", INFO: "ℹ" };
+
+function agLangkah(l, fase) {
+  const [kelas, label] = AG_STATUS[l.status] || ["", l.status];
+  const pilih = fase === "siap" && l.status === "siap";
+  const utama = l.rincian.filter((b) => b.status !== "DILEWATI" && b.status !== "INFO");
+  const lain = l.rincian.filter((b) => !utama.includes(b));
+  const li = (b) => `<li>${AG_IKON[b.status] || ""} <b>${escapeHtml(b.judul)}</b>${b.ket ? `<span>${escapeHtml(b.ket)}</span>` : ""}</li>`;
+  const kas = l.kas && l.kas.length
+    ? l.kas.map((b) => `<div class="draf-bagian"><b>${escapeHtml(b.judul)}</b>${b.isi.map((i) => `<span>${escapeHtml(i.label)}</span><span>${fmtRp(i.nominal)}</span>`).join("")}</div>`).join("")
+    : "";
+  const detail = (lain.length ? `<ul class="ag-item">${lain.map(li).join("")}</ul>` : "") + (l.ringkasan ? `<div class="kf-pre kf-pre-sm">${escapeHtml(l.ringkasan)}</div>` : "");
+  return `<div class="ag-langkah">
+    <label class="ag-judul">${pilih ? `<input type="checkbox" class="ag-pilih" value="${escapeHtml(l.job)}" checked />` : ""}<b>${escapeHtml(l.judul)}</b><span class="ag-st ag-${kelas}">${label}</span></label>
+    ${l.pesan ? `<p class="ag-pesan${l.status === "gagal" ? " ag-gagal" : ""}">${escapeHtml(l.pesan)}</p>` : ""}
+    ${l.catatan ? `<p class="hint">${escapeHtml(l.catatan)}</p>` : ""}
+    ${utama.length ? `<ul class="ag-item">${utama.map(li).join("")}</ul>` : ""}${kas}
+    ${detail ? `<details class="kf-details"><summary>Rincian${lain.length ? ` (${lain.length} dilewati/info)` : ""}</summary>${detail}</details>` : ""}
+  </div>`;
+}
+
+function agRender() {
+  const el = $("#agent-harian");
+  const d = AG.data;
+  el.classList.remove("hidden");
+  const siap = d && d.fase === "siap" && !d.kedaluwarsa && d.langkah.some((l) => l.status === "siap");
+  const judul = !d ? ""
+    : d.fase === "cek" ? `Sedang mengecek data tanggal ${d.tanggalLabel}. Belum ada yang diubah.`
+    : d.fase === "tulis" ? `Disetujui ${d.disetujui}. Sedang menulis data tanggal ${d.tanggalLabel}.`
+    : d.fase === "selesai" ? `Data tanggal ${d.tanggalLabel} selesai dikerjakan ${d.selesai}.`
+    : d.kedaluwarsa ? `Ringkasan tanggal ${d.tanggalLabel} sudah lebih dari satu hari dan tidak bisa disetujui lagi.`
+    : siap ? `Hasil cek tanggal ${d.tanggalLabel} (${d.selesai}${d.oleh === "jadwal" ? ", otomatis" : ""}). Belum ada yang diubah.`
+    : `Hasil cek tanggal ${d.tanggalLabel} (${d.selesai}): tidak ada yang bisa disetujui.`;
+  const kasBerubah = siap && d.langkah.some((l) => l.job === "input_kas" && l.status === "siap");
+  // Rincian yang dibuka dan centang yang dilepas tidak boleh hilang saat halaman menyegarkan diri.
+  const kunci = JSON.stringify(AG);
+  if (el.dataset.kunci === kunci) return;
+  el.dataset.kunci = kunci;
+  el.innerHTML = `<h3>Agent harian</h3>
+    ${d ? `<p class="ag-ket">${AG.aktif ? '<span class="kf-spin"></span> ' : ""}${escapeHtml(judul)}</p>` : ""}
+    ${d && !d.kedaluwarsa ? d.langkah.map((l) => agLangkah(l, d.fase)).join("") : ""}
+    ${kasBerubah ? '<p class="hint">Bila disetujui sebelum tengah malam, kas aplikasi dibaca ulang setelah biaya masuk, jadi angkanya bisa berbeda dari yang tampil di sini.</p>' : ""}
+    ${d && d.fase === "selesai" ? '<p class="hint">Update Harian tidak dijalankan agent. Tombolnya ada di kartu draf kas, menu Input Kas.</p>' : ""}
+    ${siap && AG.cekSaja ? '<p class="hint">Server ini mode cek saja, jadi ringkasan tidak bisa disetujui.</p>' : ""}
+    <div class="actions">
+      ${siap && !AG.cekSaja ? `<button class="btn-primary ag-setujui" data-id="${escapeHtml(d.id)}">✔ Setujui dan tulis</button>` : ""}
+      ${AG.aktif ? `<button class="btn-ghost kf-stop ag-stop"${AG.menghentikan ? " disabled" : ""}>${AG.menghentikan ? "Menghentikan…" : "■ Hentikan"}</button>`
+        : `<button class="${siap ? "btn-ghost" : "btn-primary"} ag-cek">🔍 ${d ? "Cek ulang semua" : "Cek semua"}</button>`}
+    </div>
+    <p class="hint">Cek tidak mengubah data. Kalau belum ada cek hari ini, agent mengecek sendiri pukul ${escapeHtml(AG.jamCadangan)} WITA.</p>
+    <div class="result-log ag-galat hidden"></div>`;
+}
+
+async function agPoll() {
+  clearTimeout(AG_TIMER);
+  try {
+    const dulu = AG && AG.aktif;
+    AG = await api("/api/agent/status");
+    agRender();
+    if (AG.aktif && !(KF && KF.active)) kfPoll();
+    if (dulu && !AG.aktif) { loadStatus(); loadKasDraf(); }
+  } catch { /* dicoba lagi di bawah */ }
+  AG_TIMER = setTimeout(agPoll, AG && AG.aktif && !document.hidden ? 3000 : 60000);
+}
+
+$("#agent-harian").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || AG_SEDANG) return;
+  const el = $("#agent-harian");
+  const pilih = $$("#agent-harian .ag-pilih").filter((c) => c.checked).map((c) => c.value);
+  let url, body, tanya;
+  if (b.classList.contains("ag-cek")) {
+    url = "cek"; body = {}; tanya = "Cek semua robot sekarang?\n\nTidak ada data yang diubah. Ringkasannya muncul di sini untuk kamu setujui.";
+  } else if (b.classList.contains("ag-setujui")) {
+    const nama = AG.data.langkah.filter((l) => pilih.includes(l.job)).map((l) => "• " + l.judul).join("\n");
+    if (!nama) return showLog(el.querySelector(".ag-galat"), "Belum ada bagian yang dicentang.", true);
+    url = "setujui"; body = { id: b.dataset.id, pilih }; tanya = `Setujui dan tulis sekarang?\n\n${nama}\n\nPersetujuan di Smartlink tidak bisa dibatalkan.`;
+  } else if (b.classList.contains("ag-stop")) {
+    url = "stop"; body = {}; tanya = "Hentikan agent? Yang sudah dikerjakan tetap tercatat.";
+  } else return;
+  if (!confirm(tanya)) return;
+  AG_SEDANG = true;
+  b.disabled = true;
+  try {
+    await api(`/api/agent/${url}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    await agPoll();
+  } catch (err) {
+    b.disabled = false;
+    showLog(el.querySelector(".ag-galat"), "✘ " + err.message, true);
+  } finally {
+    AG_SEDANG = false;
+  }
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) agPoll(); });
+agPoll();
+
 // ---------- Draf kas dari "Cek saja" ----------
 async function loadKasDraf() {
   const el = $("#kas-draf");
@@ -1996,7 +2100,7 @@ async function loadKasDraf() {
       <h3>Draf kas tanggal ${tgl}</h3>
       <p class="hint">Hasil “Cek saja” robot. Angka ini disimpan sebagai data tanggal <b>${tgl}</b>, walau disetujui besoknya.</p>
       ${d.bagian.map((b) => `<div class="draf-bagian"><b>${escapeHtml(b.judul)}${b.disimpan ? " ✔ tersimpan" : ""}</b>${
-        b.items ? b.items.map((i) => `<span>${escapeHtml(i.label)}</span><span>${fmtRp(i.nominal)}</span>`).join("") : "<span>Belum ada data yang cocok</span><span></span>"
+        b.items ? b.items.map((i) => `<span>${escapeHtml(i.label)}</span><span>${fmtRp(i.nominal)}</span>`).join("") : `<span>${b.lain ? "Memakai angka terbaru yang disimpan lewat Input Kas" : "Belum ada data yang cocok"}</span><span></span>`
       }</div>`).join("")}
       <div class="actions">${
         d.siap ? `<button class="btn-primary draf-simpan">✔ Simpan sebagai tanggal ${tgl}</button>`

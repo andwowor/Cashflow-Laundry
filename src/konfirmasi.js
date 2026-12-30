@@ -368,6 +368,11 @@ async function matchDashboard(run, q) {
     return { status: "COCOK", nomor: r.nomor, kode: r.kode, pesan: "Cocok. Mode cek saja — tidak ada yang diubah, jangan menyetujui." };
   }
 
+  // Agent harian: yang boleh disetujui hanya biaya yang tampil di ringkasan saat Andre menekan Setujui.
+  if (run.rencana && !(run.rencana.kode || []).includes(String(r.kode))) {
+    return { status: "BELUM-DISETUJUI-ANDRE", nomor: r.nomor, pesan: "Biaya ini belum ada di ringkasan yang disetujui Andre. Lewati item ini (alasan LAINNYA)." };
+  }
+
   // Pastikan baris di sheet masih baris yang sama sebelum menulis.
   const before = await readBiayaRow(r.row);
   if (normKey(before.keterangan) !== nk || before.kode !== r.kode || before.verifikasi) {
@@ -1115,7 +1120,8 @@ async function runAgent(run) {
   }
 }
 
-function start({ job = "biaya", dryRun = false, showBrowser = false, param = {} } = {}) {
+/** rencana (hanya dari agent harian, tidak lewat HTTP): { waktu, teks, kode } hasil cek yang disetujui Andre. */
+function start({ job = "biaya", dryRun = false, showBrowser = false, param = {}, rencana = null } = {}) {
   if (!JOB_KEYS.includes(job)) throw new Error("Tugas robot tidak dikenal: " + job);
   if (RUN && isActive(RUN)) {
     const e = new Error(`Robot Smartlink sedang menjalankan "${publicRun(RUN).jobTitle}". Tunggu sampai selesai atau hentikan dulu.`);
@@ -1135,6 +1141,7 @@ function start({ job = "biaya", dryRun = false, showBrowser = false, param = {} 
     id: Date.now().toString(36),
     job,
     param: p,
+    rencana: dryRun ? null : rencana,
     notes: [],
     qa: [],
     actions: [],
@@ -1164,7 +1171,7 @@ function start({ job = "biaya", dryRun = false, showBrowser = false, param = {} 
     cancel: false,
     abort: null,
   };
-  run.systemText = job === "biaya" ? systemPrompt({ dryRun: run.dryRun }) : robotjobs.systemPrompt(robotjobs.JOBS[job], { dryRun: run.dryRun });
+  run.systemText = job === "biaya" ? systemPrompt({ dryRun: run.dryRun }) : robotjobs.systemPrompt(robotjobs.JOBS[job], { dryRun: run.dryRun, rencana: !!run.rencana });
   RUN = run;
   _loginJauh = false; // jendela login yang masih terbuka dipakai robot
   if (job === "biaya") log(run, run.dryRun ? "▶ Mulai CEK SAJA (tanpa menyetujui)." : "▶ Mulai konfirmasi biaya Smartlink.");
@@ -1292,6 +1299,7 @@ module.exports = {
   answer,
   status,
   historyRun,
+  sibuk: () => isActive(RUN),
   openLogin,
   closeLogin,
   loginAksi,

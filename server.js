@@ -42,6 +42,7 @@ const auth = require("./src/auth");
 const loginlimit = require("./src/loginlimit");
 const modecek = require("./src/modecek");
 const kasdraf = require("./src/kasdraf");
+const agentharian = require("./src/agentharian");
 
 const app = express();
 app.set("trust proxy", 1); // hormati X-Forwarded-Proto di belakang proxy hosting (Render dsb.)
@@ -759,6 +760,25 @@ app.post("/api/konfirmasi/jawab", wrap(async (req, res) => {
   res.json(konfirmasi.answer({ id: b.id, jawaban: b.jawaban }));
 }));
 
+// ---------- Agent harian: cek semua robot → ringkasan → disetujui Andre → ditulis ----------
+
+app.use("/api/agent", (req, res, next) => {
+  if (req.method === "GET" || !(req.auth && req.auth.run)) return next();
+  res.status(403).json({ ok: false, error: "Robot tidak boleh menjalankan agent harian." });
+});
+const agentErr = (fn) => (req, res) => {
+  try {
+    res.json(fn(req.body || {}));
+  } catch (err) {
+    if (!err.status) console.error(err);
+    res.status(err.status || 500).json({ ok: false, error: err.message || String(err) });
+  }
+};
+app.get("/api/agent/status", agentErr(() => agentharian.status()));
+app.post("/api/agent/cek", agentErr(() => agentharian.mulaiCek("tombol")));
+app.post("/api/agent/setujui", agentErr((b) => agentharian.setujui({ id: b.id, pilih: b.pilih })));
+app.post("/api/agent/stop", agentErr(() => agentharian.stop()));
+
 // Gambar Drive untuk tab "penampil gambar" robot (hanya file gambar).
 app.get("/api/robot/drive/:id", wrap(async (req, res) => {
   const { meta, buffer } = await robotjobs.driveBytes(req.params.id);
@@ -838,6 +858,9 @@ app.get("/api/app/version", wrap(async (req, res) => {
 // Tarik kode terbaru lalu jalankan ulang aplikasi. Selalu ok:true agar frontend
 // bisa membaca langkah/pesan errornya dan menampilkannya apa adanya.
 app.post("/api/app/update", wrap(async (req, res) => {
+  if (konfirmasi.sibuk() || agentharian.sibuk()) {
+    return res.json({ ok: true, steps: [], error: "Robot sedang bekerja. Tunggu sampai selesai, lalu tekan Perbarui lagi." });
+  }
   try {
     res.json({ ok: true, ...(await appupdate.update()) });
   } catch (err) {
@@ -848,6 +871,7 @@ app.post("/api/app/update", wrap(async (req, res) => {
 // ---------- Start ----------
 
 const PORT = process.env.PORT || 3000;
+agentharian.pasangJadwal();
 app.listen(PORT, () => {
   console.log(`Dashboard Cashflow Laundry berjalan di http://localhost:${PORT}`);
   console.log(`Zona waktu bisnis: ${cfg.TIMEZONE} | Hari ini: ${cfg.todaySheetDate()} | Model AI: ${MODEL}`);

@@ -218,7 +218,7 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   Karena alamatnya publik, `src/loginlimit.js` menahan satu IP 15 menit setelah 10 kali salah login.
 - **Siap jalan di server**: sejak 30 Des 2026 21.41 WITA dashboard berjalan di server (alamat kas), dashboard Mac dikunci dengan
   `MODE_CEK_SAJA=1`. Mac dan server tidak boleh sama-sama bisa menulis. Server memakai spreadsheet yang sama dengan Mac; fungsi
-  spreadsheet jangan pernah diubah (Andre, 30 Des 2026). Jadwal agent harian BELUM disetujui. `MODE_CEK_SAJA=1` di `.env` = server uji: `src/modecek.js` menolak (403) semua permintaan yang menulis, termasuk
+  spreadsheet jangan pernah diubah (Andre, 30 Des 2026). Agent harian: lihat butir di bawah. `MODE_CEK_SAJA=1` di `.env` = server uji: `src/modecek.js` menolak (403) semua permintaan yang menulis, termasuk
   GET `/api/gaji` & `/api/gaji-depan` (keduanya menulis saat dibuka) dan jadwal THR; `src/google.js` juga hanya meminta izin baca Sheets. Endpoint baru yang hanya membaca tetapi
   memakai POST harus didaftarkan di sana. Aturan yang sama dipakai tab dashboard robot saat "Cek saja" (tanda `ro` di cookie),
   jadi "Cek saja" ditahan server, bukan hanya prompt. Sisi Smartlink tetap hanya dijaga prompt + pemblokiran Enter/Escape.
@@ -242,3 +242,13 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   pernah diteruskan (di mode `-p` ia selalu didahulukan → tertagih) dan tidak ada pengalihan otomatis ke API saat batas langganan
   habis. Setelah satu aksi gagal, AI wajib screenshot dulu. Versi Claude Code dikunci di `pasang.sh`; menaikkannya = uji ulang dengan
   tiruan API streaming (`LANGGANAN_BASE_URL`).
+  **Agent harian** (disetujui Andre 30 Des 2026 22.53; `src/agentharian.js`, `/api/agent/{status,cek,setujui,stop}`, kartu di Beranda):
+  "Cek semua" menjalankan keenam robot berurutan sebagai cek saja; bila hari itu belum ada cek, server memulainya sendiri 23.30 WITA
+  (`MATIKAN_AGENT=1` untuk uji). Tidak ada yang ditulis sebelum Andre menekan "Setujui dan tulis". Urutan tulis: konfirmasi biaya →
+  input biaya → settlement → kas → konfirmasi setoran → input setoran. Robot menerima `rencana` = butir berstatus SIAP dari cek; item di
+  luar itu dilewati (konfirmasi biaya: ditahan server per KODE TRANSAKSI; robot lain: lewat prompt) dan `tanya_andre` dijawab otomatis.
+  Kas ditulis dari draf bertanggal kerja: dibaca ulang setelah biaya masuk bila masih hari yang sama (saldo m-banking harus tetap sama
+  dengan yang disetujui), lewat tengah malam memakai angka hasil cek. Cek sebelum 15.00 = susulan hari kemarin; kas tidak dibaca ulang.
+  Ringkasan > 1 hari tidak bisa disetujui. Update Harian sengaja tidak ikut. State: `data/agent_harian.json`; proses yang terputus restart
+  ditandai gagal, tidak diteruskan. Pembaruan aplikasi ditolak selama robot bekerja. Draf kas yang lebih lama dari simpanan Input Kas
+  pada tanggal yang sama tidak pernah ditulis (`digantikan` di `src/kasdraf.js`).

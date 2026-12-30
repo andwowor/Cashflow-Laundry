@@ -68,6 +68,16 @@ function catat({ runId, tanggal, cashflowId }, jenis) {
   return d.bagian[jenis];
 }
 
+/**
+ * Waktu bagian ini disimpan lewat jalur lain (menu/robot Input Kas) SESUDAH draf dibuat, pada tanggal kerja yang sama.
+ * Angka di spreadsheet lebih baru, jadi drafnya tidak boleh menimpa.
+ */
+function digantikan(tanggal, jenis, b) {
+  const u = cfg.getUpload(jenis);
+  if (!b || b.disimpan || !u || !(u.iso > b.dicek)) return null;
+  return u.display.startsWith(cfg.isoToSheetDate(tanggal)) ? u.iso : null;
+}
+
 /** Draf untuk ditampilkan, terbaru dulu. */
 function daftar() {
   const waktu = (iso) => (iso ? `${cfg.formatBusinessDateTime(new Date(iso))} ${cfg.tzLabel()}` : null);
@@ -76,7 +86,9 @@ function daftar() {
     .map(([tanggal, d]) => {
       const bagian = Object.keys(JENIS).map((jenis) => {
         const b = d.bagian[jenis];
-        return { jenis, judul: JENIS[jenis].judul, items: b ? b.items : null, dicek: b ? waktu(b.dicek) : null, disimpan: b ? waktu(b.disimpan) : null };
+        const lain = digantikan(tanggal, jenis, b);
+        if (lain) return { jenis, judul: JENIS[jenis].judul, items: null, dicek: null, dicekIso: null, disimpan: waktu(lain), lain: true };
+        return { jenis, judul: JENIS[jenis].judul, items: b ? b.items : null, dicek: b ? waktu(b.dicek) : null, dicekIso: b ? b.dicek : null, disimpan: b ? waktu(b.disimpan) : null };
       });
       return {
         tanggal,
@@ -129,7 +141,7 @@ function simpan(tanggal) {
     const hasil = [];
     for (const jenis of Object.keys(JENIS)) {
       const b = d.bagian[jenis];
-      if (!b || b.disimpan) continue;
+      if (!b || b.disimpan || digantikan(tanggal, jenis, b)) continue;
       const judul = JENIS[jenis].judul;
       try {
         const lebihBaru = (await tanggalTujuan(jenis, d.cashflowId)).filter((t) => t > tanggal).sort().pop();
@@ -155,7 +167,7 @@ function simpan(tanggal) {
 function updateHarian(tanggal, opsi) {
   return sendiri(async () => {
     const d = ambil(tanggal);
-    if (Object.keys(JENIS).some((j) => !d.bagian[j] || !d.bagian[j].disimpan)) {
+    if (Object.keys(JENIS).some((j) => !d.bagian[j] || !(d.bagian[j].disimpan || digantikan(tanggal, j, d.bagian[j])))) {
       throw galat("Simpan dulu keempat bagian draf kas tanggal ini.", 409);
     }
     // Sel hanya memuat angka terakhir: bila sudah diganti tanggal lain, jangan disalin ke kolom tanggal ini.

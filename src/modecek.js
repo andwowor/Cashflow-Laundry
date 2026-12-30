@@ -9,7 +9,7 @@
 const GET_MENULIS = /^\/api\/gaji(-depan)?\/?$/i;
 const ANALISIS = /^\/api\/(biaya|kas|qris|qrisbank|transaksi)\/analyze\/?$/i;
 // Pengaturan server uji itu sendiri; tidak menyentuh spreadsheet atau data Smartlink.
-const PENGATURAN = /^\/api\/(konfirmasi\/[a-z/]+|config\/cashflow|app\/update|tunnel\/start)\/?$/i;
+const PENGATURAN = /^\/api\/(konfirmasi\/[a-z/]+|agent\/(cek|stop)|config\/cashflow|app\/update|tunnel\/start)\/?$/i;
 
 const aktif = () => process.env.MODE_CEK_SAJA === "1";
 

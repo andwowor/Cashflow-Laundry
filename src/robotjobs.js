@@ -117,17 +117,26 @@ function toWita(iso) {
 
 // ---------------- Prompt ----------------
 
-function systemPrompt(job, { dryRun }) {
+function systemPrompt(job, { dryRun, rencana }) {
   const v = job.viewport;
   const mode = dryRun
     ? `MODE CEK SAJA (dry run) — Andre menekan tombol "Cek saja". Ikuti jalur "cek saja / dry run" yang
 ditulis skill: kumpulkan data & susun rencana, lalu berhenti sesuai skill. JANGAN menulis, menyimpan,
-mengunggah-lalu-menyimpan, menyetujui, atau membuat transaksi apa pun. Tidak perlu meminta izin.${job.drafKas ? `
+mengunggah-lalu-menyimpan, menyetujui, atau membuat transaksi apa pun. Tidak perlu meminta izin.
+Di \`laporan_akhir\`, tiap item yang AKAN dikerjakan bila Andre setuju ditulis sebagai satu butir berstatus SIAP dengan data
+lengkapnya di keterangan (outlet, nominal, tanggal, akun/tujuan) — satu butir per item, jangan digabung. Hanya butir SIAP yang
+nanti boleh dikerjakan. Item yang tidak akan dikerjakan = DILEWATI beserta alasannya; hal lain = INFO.${job.drafKas ? `
 Tab dashboard pada mode ini tidak bisa menyimpan. Untuk tiap bagian 1–4 kerjakan sampai pratinjau Analisis,
 periksa menurut skill (jumlah baris, sel, bank, selisih ≤ Rp1), lalu:
 - semua cocok → \`catat_draf_kas\` dengan jenis bagian itu. Angkanya jadi draf yang ditulis nanti setelah Andre setuju;
 - tidak cocok atau syaratnya tidak terpenuhi → jangan dicatat, tulis alasannya di laporan.
 Setelah itu kosongkan bagian itu dengan .dz-clear. \`HARI_INI\` = TANGGAL KERJA di pesan pertama, walau jam sudah lewat tengah malam.` : ""}`
+    : rencana
+    ? `MODE JALANKAN RENCANA YANG SUDAH DISETUJUI — robot yang sama sudah "cek saja", dan Andre menyetujui hasilnya lewat tombol
+di dashboard. Itu izin batch-nya; jangan meminta izin lagi. Daftar yang disetujui ada di pesan pertama (RENCANA DISETUJUI).
+- Baca ulang datanya menurut skill, lalu kerjakan HANYA item yang ada di daftar itu dengan outlet, nominal, dan tanggal yang sama persis.
+- Item baru, item yang datanya berubah, atau item yang ternyata sudah dikerjakan → JANGAN dikerjakan; tulis DILEWATI di laporan.
+- Semua keputusan lain yang menurut skill perlu ditanyakan → lewati item itu dan laporkan. Tidak ada yang bisa menjawab sekarang.`
     : `MODE JALANKAN — Andre menekan tombol "Jalankan". Izin batch tetap diminta persis seperti skill
 (lewat \`tanya_andre\`, mis. pilihan "Jalankan semua" / "Dry run saja"); tunggu jawabannya.`;
 
@@ -198,6 +207,7 @@ function kickoffText(job, run) {
       ? `Perintah Andre: jalankan untuk tanggal ${run.param.tanggal} (mode tanggal tertentu D).`
       : "Perintah Andre: semua (tanpa tanggal).");
   }
+  if (run.rencana) lines.push(`RENCANA DISETUJUI Andre (hasil cek ${run.rencana.waktu}):`, run.rencana.teks);
   lines.push(`Tab smartlink sudah terbuka. Tab dashboard: ${dashUrl("/")} (buka dengan tool tab bila diperlukan).`);
   if (run.episodes <= 1) {
     lines.push("Mulai dari Langkah 0 skill. Screenshot tab smartlink saat ini terlampir.");
@@ -222,6 +232,7 @@ function kickoffText(job, run) {
 // ---------------- Tool ----------------
 
 const TABS = ["smartlink", "dashboard", "gambar"];
+const STATUS_BUTIR = ["BERHASIL", "DILEWATI", "GAGAL", "INFO", "SIAP"]; // SIAP = hanya pada cek saja
 
 function tools(t, job, dryRun) {
   const list = [
@@ -321,7 +332,7 @@ function tools(t, job, dryRun) {
             type: "object",
             properties: {
               bagian: { type: "string", description: "Item/bagian, mis. 'Bagian 1 Kas Bank' atau 'Maumbi 4 Nov'." },
-              status: { type: "string", enum: ["BERHASIL", "DILEWATI", "GAGAL", "INFO"] },
+              status: { type: "string", enum: STATUS_BUTIR },
               keterangan: { type: "string" },
             },
             required: ["bagian", "status", "keterangan"],
@@ -370,7 +381,7 @@ function record(run, ctx, text) {
 
 async function ensureDashboardCookie(run) {
   // Cek saja → cookie bertanda ro: server menolak semua penyimpanan dari tab robot.
-  const tanda = run.dryRun ? { ro: 1, run: run.id } : {};
+  const tanda = run.dryRun ? { ro: 1, run: run.id } : { run: run.id };
   await browser.addCookies([
     { name: auth.COOKIE_NAME, value: auth.signToken(tanda), url: dashUrl("/"), httpOnly: true, sameSite: "Lax" },
   ]);
@@ -561,6 +572,11 @@ async function handle(job, run, name, input, ctx) {
         run.qa.push({ pertanyaan, pilihan, jawaban, otomatis: true });
         return { result: { jawaban, otomatis: true } };
       }
+      if (run.rencana) {
+        const jawaban = "Tidak ditanyakan: Andre sudah menyetujui rencana di pesan pertama. Kerjakan hanya item di rencana itu; item lain dilewati dan dilaporkan.";
+        run.qa.push({ pertanyaan, pilihan, jawaban, otomatis: true });
+        return { result: { jawaban, otomatis: true } };
+      }
       const jawaban = await ctx.ask(run, { pertanyaan, pilihan });
       run.qa.push({ pertanyaan, pilihan, jawaban });
       return { result: { jawaban } };
@@ -581,7 +597,7 @@ async function handle(job, run, name, input, ctx) {
         ringkasanEn: String(input.ringkasan_en || "").trim(),
         butir: (Array.isArray(input.butir) ? input.butir : []).slice(0, 100).map((b) => ({
           bagian: String(b.bagian || "").slice(0, 200),
-          status: ["BERHASIL", "DILEWATI", "GAGAL", "INFO"].includes(b.status) ? b.status : "INFO",
+          status: STATUS_BUTIR.includes(b.status) && (run.dryRun || b.status !== "SIAP") ? b.status : "INFO",
           keterangan: String(b.keterangan || "").slice(0, 600),
         })),
       };
@@ -644,11 +660,12 @@ async function tulisInputQris(job, run, input, ctx) {
 // ---------------- Laporan ----------------
 
 function counts(run) {
-  const c = { catatan: run.notes.length, aksi: run.actions.length, berhasil: 0, dilewati: 0, gagal: 0 };
+  const c = { catatan: run.notes.length, aksi: run.actions.length, berhasil: 0, dilewati: 0, gagal: 0, siap: 0 };
   for (const b of (run.final && run.final.butir) || []) {
     if (b.status === "BERHASIL") c.berhasil++;
     else if (b.status === "DILEWATI") c.dilewati++;
     else if (b.status === "GAGAL") c.gagal++;
+    else if (b.status === "SIAP") c.siap++;
   }
   return c;
 }
