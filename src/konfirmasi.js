@@ -5,10 +5,11 @@ const cfg = require("./config");
 const claude = require("./claude");
 const browser = require("./smartlinkbrowser");
 const monbiaya = require("./monbiaya");
-const { readRange } = require("./sheets");
+const { readRange, resolveCashflowSpreadsheetId } = require("./sheets");
 const { systemPrompt } = require("./konfirmasiprompt");
 const akun = require("./smartlinkakun");
 const robotjobs = require("./robotjobs");
+const modecek = require("./modecek");
 
 // =====================================================================
 // Konfirmasi Biaya Smartlink — menjalankan skill konfirmasi-biaya-smartlink
@@ -87,7 +88,7 @@ function toolMaker(strict) {
 function toolsFor(run, strict) {
   const all = customTools(strict);
   if (isBiaya(run)) return all;
-  return [...all.filter((d) => SHARED_TOOLS.includes(d.name)), ...robotjobs.tools(toolMaker(strict), jobOf(run))];
+  return [...all.filter((d) => SHARED_TOOLS.includes(d.name)), ...robotjobs.tools(toolMaker(strict), jobOf(run), run.dryRun)];
 }
 
 function customTools(strict) {
@@ -927,6 +928,14 @@ async function runAgent(run) {
       log(run, `Monitoring Biaya: ${run.dashAwal.belum} baris belum diverifikasi.`, "detail");
     }
 
+    if (run.dryRun && !isBiaya(run) && jobOf(run).drafKas) {
+      // Diambil di awal: proses yang melewati tengah malam tetap memakai bulan tanggal kerjanya.
+      run.cashflowId = await resolveCashflowSpreadsheetId().then((r) => r.id, (e) => {
+        log(run, "⚠ " + e.message, "warn");
+        return null;
+      });
+    }
+
     log(run, `Membuka Smartlink di browser ${run.showBrowser ? "yang terlihat" : "tersembunyi"}…`);
     browser.clearLastShot();
     await browser.open({ headless: !run.showBrowser });
@@ -985,6 +994,7 @@ function start({ job = "biaya", dryRun = false, showBrowser = false, param = {} 
     e.code = "BUSY";
     throw e;
   }
+  if (modecek.aktif() && !dryRun) throw new Error("Server ini masih mode CEK SAJA. Pakai tombol “Cek saja”.");
   if (!process.env.ANTHROPIC_API_KEY) {
     throw new Error("ANTHROPIC_API_KEY belum diisi di .env — fitur ini memakai Claude.");
   }
@@ -1002,8 +1012,10 @@ function start({ job = "biaya", dryRun = false, showBrowser = false, param = {} 
     actions: [],
     question: null,
     waitMs: 0,
+    tanggalKerja: cfg.todayIso(),
+    cashflowId: null,
     dryRun: !!dryRun,
-    showBrowser: !!showBrowser,
+    showBrowser: !!showBrowser && !browser.TANPA_LAYAR,
     phase: "starting",
     startedAt: new Date().toISOString(),
     finishedAt: null,
@@ -1025,6 +1037,7 @@ function start({ job = "biaya", dryRun = false, showBrowser = false, param = {} 
   };
   run.systemText = job === "biaya" ? systemPrompt({ dryRun: run.dryRun }) : robotjobs.systemPrompt(robotjobs.JOBS[job], { dryRun: run.dryRun });
   RUN = run;
+  _loginJauh = false; // jendela login yang masih terbuka dipakai robot
   if (job === "biaya") log(run, run.dryRun ? "▶ Mulai CEK SAJA (tanpa menyetujui)." : "▶ Mulai konfirmasi biaya Smartlink.");
   else log(run, `▶ Mulai ${robotjobs.JOBS[job].title}${run.dryRun ? " — CEK SAJA" : ""}${p.tanggal ? ` (tanggal ${p.tanggal})` : ""}.`);
   runAgent(run).catch(() => {});
@@ -1095,7 +1108,11 @@ function status() {
       id: h.id, job: h.job || "biaya", jobTitle: h.jobTitle || "Konfirmasi Biaya Outlet", mode: h.mode, phase: h.phase,
       startedAt: h.startedAt, finishedAt: h.finishedAt, counts: h.counts, costUsd: h.costUsd, error: h.error,
     })),
-    login: { open: !active && browser.isOpen() && browser.isHeadless() === false },
+    login: {
+      open: !active && browser.isOpen() && (_loginJauh || browser.isHeadless() === false),
+      jauh: _loginJauh, // layar login ditampilkan di dashboard
+      tanpaLayar: browser.TANPA_LAYAR,
+    },
     akun: akun.info(),
     screenAt: shot ? shot.at : null,
     apiKey: !!process.env.ANTHROPIC_API_KEY,
@@ -1106,16 +1123,35 @@ function historyRun(id) {
   return loadHistory().find((h) => h.id === id) || null;
 }
 
+let _loginJauh = false;
+
 async function openLogin() {
   if (RUN && isActive(RUN)) throw new Error("Tunggu proses konfirmasi selesai sebelum membuka jendela login.");
   if (browser.isOpen() && browser.isHeadless() !== false) await browser.close();
-  await browser.open({ headless: false });
+  await browser.open({ headless: browser.TANPA_LAYAR });
+  _loginJauh = browser.TANPA_LAYAR;
   await browser.gotoSmartlink();
+  if (_loginJauh) await browser.screenshot();
   return { ok: true };
+}
+
+const TOMBOL_LOGIN = ["Return", "Tab", "BackSpace", "ctrl+a"];
+
+/** Satu aksi Andre pada layar login di dashboard, lalu screenshot baru. Teks yang diketik tidak dicatat. */
+async function loginAksi({ aksi, x, y, teks, tombol, arah }) {
+  if (!_loginJauh || !browser.isOpen() || (RUN && isActive(RUN))) throw new Error("Layar login tidak sedang terbuka.");
+  if (aksi === "klik") await browser.perform("left_click", { coordinate: [x, y] });
+  else if (aksi === "ketik") await browser.perform("type", { text: String(teks || "").replace(/[\r\n]/g, "") });
+  else if (aksi === "tombol" && TOMBOL_LOGIN.includes(tombol)) await browser.perform("key", { text: tombol });
+  else if (aksi === "gulir") await browser.perform("scroll", { scroll_direction: arah === "atas" ? "up" : "down", scroll_amount: 4 });
+  else if (aksi !== "segarkan") throw new Error("Aksi tidak dikenal.");
+  await browser.screenshot();
+  return { ok: true, screenAt: browser.lastShot().at };
 }
 
 async function closeLogin() {
   if (RUN && isActive(RUN)) throw new Error("Proses konfirmasi sedang memakai browser.");
+  _loginJauh = false;
   await browser.close();
   return { ok: true };
 }
@@ -1129,6 +1165,7 @@ module.exports = {
   historyRun,
   openLogin,
   closeLogin,
+  loginAksi,
   screen: () => browser.lastShot(),
   // untuk uji
   _internals: { matchDashboard, cocokkan, catat, executeTools, buildReport, buildText, kickoffText, customTools, loadPending },

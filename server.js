@@ -40,6 +40,8 @@ const transaksiharian = require("./src/transaksiharian");
 const { MODEL } = require("./src/claude");
 const auth = require("./src/auth");
 const loginlimit = require("./src/loginlimit");
+const modecek = require("./src/modecek");
+const kasdraf = require("./src/kasdraf");
 
 const app = express();
 app.set("trust proxy", 1); // hormati X-Forwarded-Proto di belakang proxy hosting (Render dsb.)
@@ -100,6 +102,8 @@ app.get("/icon-maskable.svg", sendPublic("icon-maskable.svg", "image/svg+xml"));
 
 // Semua route di bawah ini wajib login.
 app.use(auth.requireAuth);
+// Mode cek saja: tolak semua penulisan (server uji & tab robot saat "Cek saja").
+app.use(modecek.penjaga);
 
 // Sajikan index.html dengan penanda versi pada app.js & styles.css. Begitu
 // aplikasi diperbarui, alamat berkasnya ikut berubah sehingga browser otomatis
@@ -173,6 +177,7 @@ app.get("/api/status", wrap(async (req, res) => {
     cashflow,
     cashflowError,
     uploads: cfg.getUploads(),
+    modeCekSaja: modecek.aktif(),
   });
 }));
 
@@ -270,6 +275,7 @@ app.post("/api/kas/analyze", upload.array("files", 10), wrap(async (req, res) =>
     return res.status(400).json({ ok: false, error: "Upload minimal satu screenshot." });
   }
   const items = await kas.analyze(jenis, req.files);
+  if (req.auth && req.auth.ro && req.auth.run) kasdraf.ingatAnalisis(req.auth.run, jenis, items);
   res.json({ ok: true, jenis, items });
 }));
 
@@ -277,6 +283,24 @@ app.post("/api/kas/submit", wrap(async (req, res) => {
   const { jenis, items } = req.body || {};
   res.json(await kas.submit(jenis, items));
 }));
+
+// Draf kas dari "Cek saja": ditulis dengan tanggal pengecekannya, bukan tanggal persetujuan.
+const drafErr = (res, err) => {
+  if (!err.status) console.error(err);
+  res.status(err.status || 500).json({ ok: false, error: err.message || String(err) });
+};
+
+app.get("/api/kas/draf", wrap(async (req, res) => {
+  res.json({ ok: true, draf: kasdraf.daftar() });
+}));
+
+app.post("/api/kas/draf/simpan", (req, res) =>
+  kasdraf.simpan((req.body || {}).tanggal).then((r) => res.json(r), (e) => drafErr(res, e)));
+
+app.post("/api/kas/draf/update-harian", (req, res) => {
+  const b = req.body || {};
+  return kasdraf.updateHarian(b.tanggal, b).then((r) => res.json(r), (e) => drafErr(res, e));
+});
 
 // ---------- Input pendapatan EDC harian (sheet INPUT QRIS) ----------
 
@@ -381,7 +405,7 @@ function jalankanThrOtomatis() {
     .then((s) => { if (s.ditambah.length) console.log(`[Gaji bulan ini] pegawai baru ditambahkan: ${s.ditambah.join(", ")}`); })
     .catch((e) => console.error("[Gaji bulan ini] sinkron gagal:", e.message));
 }
-if (!process.env.MATIKAN_JADWAL_THR) {
+if (!process.env.MATIKAN_JADWAL_THR && !modecek.aktif()) {
   setTimeout(jalankanThrOtomatis, 2 * 60 * 1000).unref();
   setInterval(jalankanThrOtomatis, 6 * 60 * 60 * 1000).unref();
 }
@@ -761,6 +785,11 @@ app.get("/api/konfirmasi/history/:id", wrap(async (req, res) => {
 // Jendela Chrome terlihat untuk login Smartlink (sekali; sesi tersimpan di profil robot).
 app.post("/api/konfirmasi/login", wrap(async (req, res) => {
   res.json(await konfirmasi.openLogin());
+}));
+
+// Klik/ketik pada layar login dari dashboard (server tanpa monitor). Isi ketikan tidak dicatat.
+app.post("/api/konfirmasi/login/aksi", wrap(async (req, res) => {
+  res.json(await konfirmasi.loginAksi(req.body || {}));
 }));
 
 app.post("/api/konfirmasi/login/close", wrap(async (req, res) => {

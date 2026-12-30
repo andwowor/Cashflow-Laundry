@@ -77,6 +77,24 @@ function todaySheetDate() {
   return `${dd}/${mm}/${year}`;
 }
 
+/** Hari ini (zona waktu bisnis) sebagai yyyy-mm-dd. */
+function todayIso() {
+  const { year, month, day } = nowInBusinessTz();
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/** Geser tanggal yyyy-mm-dd sebanyak n hari. */
+function isoGeser(iso, n) {
+  return new Date(Date.parse(iso + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+}
+
+/** yyyy-mm-dd → dd/mm/yyyy untuk ditulis ke sheet. */
+function isoToSheetDate(iso) {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) throw new Error("Tanggal harus berformat YYYY-MM-DD.");
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
 /** Ekstrak spreadsheet ID dari link Google Sheets atau terima ID mentah. */
 function parseSpreadsheetId(input) {
   if (!input) return null;
@@ -170,6 +188,9 @@ module.exports = {
   nowInBusinessTz,
   currentMonthKey,
   todaySheetDate,
+  todayIso,
+  isoGeser,
+  isoToSheetDate,
   parseSpreadsheetId,
   formatBusinessDateTime,
   tzLabel,

@@ -170,7 +170,7 @@ async function loadStatus() {
   try {
     STATUS = await api("/api/status");
     $("#status-line").textContent =
-      `${STATUS.monthKey} · hari ini ${STATUS.today} (${STATUS.timezone}) · AI: ${STATUS.model}`;
+      `${STATUS.modeCekSaja ? "MODE CEK SAJA (tidak menulis data) · " : ""}${STATUS.monthKey} · hari ini ${STATUS.today} (${STATUS.timezone}) · AI: ${STATUS.model}`;
     $("#bulan-label").textContent = STATUS.cashflow ? `— ${STATUS.cashflow.title}` : "";
     renderSettings();
     renderKasUploads(STATUS.uploads);
@@ -1406,7 +1406,7 @@ async function kfPoll() {
     const b = kfBoxOf(KF_WAS_ACTIVE);
     if (b && b.key === "mb" && MONBIAYA_LOADED) loadMonBiaya();
     if (b && b.key === "sl" && SMART_LOADED) loadSmart();
-    if (b && b.key === "kas") loadStatus();
+    if (b && b.key === "kas") { loadStatus(); loadKasDraf(); }
   }
   KF_WAS_ACTIVE = KF.active ? KF.activeJob : null;
   kfSchedule();
@@ -1444,6 +1444,10 @@ function kfRender() {
   $("#btn-kf-login").textContent = k.login && k.login.open ? "✔ Selesai login (tutup jendela)" : "🔑 Login Smartlink";
   kfTabIndicator(k);
   kfRenderAkun(k.akun);
+  const jauh = !!(k.login && k.login.open && k.login.jauh);
+  if (jauh && $("#kf-login").classList.contains("hidden")) kfLoginGambar(k.screenAt);
+  $("#kf-login").classList.toggle("hidden", !jauh);
+  if (k.login && k.login.tanpaLayar) ["#kf-show", "#kfl-show", "#kfk-show"].forEach((s) => $(s).closest("label").classList.add("hidden"));
 
   for (const box of KF_BOXES) {
     const mine = active && box.jobs.includes(k.activeJob);
@@ -1650,7 +1654,10 @@ function kfRenderResult(panel, run, k, box) {
   panel.dataset.runId = run ? run.id : "";
   let html = "";
   if (k.login && k.login.open && box.key === "mb") {
-    html += `<div class="kf-note">🔑 Jendela Chrome untuk login Smartlink sudah terbuka di komputer yang menjalankan dashboard.
+    html += k.login.tanpaLayar
+      ? `<div class="kf-note">🔑 Masuk sebagai <b>owner</b> lewat gambar layar Smartlink di atas, lalu klik <b>✔ Selesai login</b>.
+      Login tersimpan untuk proses berikutnya.</div>`
+      : `<div class="kf-note">🔑 Jendela Chrome untuk login Smartlink sudah terbuka di komputer yang menjalankan dashboard.
       Masuk sebagai <b>owner</b> di jendela itu, lalu klik <b>✔ Selesai login</b>. Login tersimpan untuk proses berikutnya.</div>`;
   }
   if (run) {
@@ -1908,6 +1915,8 @@ $("#btn-kf-login").addEventListener("click", async () => {
     await api(closing ? "/api/konfirmasi/login/close" : "/api/konfirmasi/login", { method: "POST" });
     kfMsg(box, closing
       ? "✔ Jendela login ditutup. Login Smartlink tersimpan untuk robot."
+      : KF && KF.login && KF.login.tanpaLayar
+      ? "✔ Smartlink terbuka di server. Login lewat gambar di bawah, lalu klik “✔ Selesai login”."
       : "✔ Jendela Chrome Smartlink terbuka di komputer yang menjalankan dashboard. Login sebagai owner, lalu klik “✔ Selesai login”.");
   } catch (e) {
     kfMsg(box, "✘ " + e.message, true);
@@ -1918,6 +1927,117 @@ $("#btn-kf-login").addEventListener("click", async () => {
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && KF && KF.active) kfPoll();
+});
+
+// ---------- Layar login Smartlink di server tanpa monitor ----------
+function kfLoginGambar(at) {
+  $("#kf-login-img").src = `/api/konfirmasi/screen?t=${at || Date.now()}`;
+}
+async function kfLoginAksi(body) {
+  const el = $("#kf-login");
+  if (el.classList.contains("sibuk")) return false;
+  el.classList.add("sibuk");
+  try {
+    const r = await api("/api/konfirmasi/login/aksi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    kfLoginGambar(r.screenAt);
+    return true;
+  } catch (e) {
+    kfMsg(KF_BOXES[0], "✘ " + e.message, true);
+    return false;
+  } finally {
+    el.classList.remove("sibuk");
+  }
+}
+$("#kf-login-img").addEventListener("click", (e) => {
+  const img = e.currentTarget;
+  const r = img.getBoundingClientRect();
+  kfLoginAksi({
+    aksi: "klik",
+    x: Math.min(img.naturalWidth - 1, Math.floor(((e.clientX - r.left) / r.width) * img.naturalWidth)),
+    y: Math.min(img.naturalHeight - 1, Math.floor(((e.clientY - r.top) / r.height) * img.naturalHeight)),
+  });
+});
+$("#kf-login").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-login]");
+  if (!b) return;
+  const aksi = b.dataset.login;
+  if (aksi === "ketik") {
+    const kotak = $("#kf-login-teks");
+    if (kotak.value && (await kfLoginAksi({ aksi, teks: kotak.value }))) kotak.value = "";
+  } else if (aksi === "hapus") {
+    if (await kfLoginAksi({ aksi: "tombol", tombol: "ctrl+a" })) await kfLoginAksi({ aksi: "tombol", tombol: "BackSpace" });
+  } else kfLoginAksi({ aksi, tombol: b.dataset.tombol, arah: b.dataset.arah });
+});
+$("#kf-login-lihat").addEventListener("change", (e) => ($("#kf-login-teks").type = e.target.checked ? "text" : "password"));
+
+// ---------- Draf kas dari "Cek saja" ----------
+async function loadKasDraf() {
+  const el = $("#kas-draf");
+  let d;
+  try {
+    // Yang ditawarkan hanya draf terbaru yang belum tuntas; sesudah tuntas kartunya hilang.
+    d = (await api("/api/kas/draf")).draf[0];
+  } catch {
+    return;
+  }
+  el.classList.toggle("hidden", !d || (d.lengkap && !!d.updateHarian));
+  if (!d) return;
+  const tgl = kfTgl(d.tanggal);
+  el.innerHTML = `
+    <div class="card" data-tanggal="${escapeHtml(d.tanggal)}">
+      <h3>Draf kas tanggal ${tgl}</h3>
+      <p class="hint">Hasil “Cek saja” robot. Angka ini disimpan sebagai data tanggal <b>${tgl}</b>, walau disetujui besoknya.</p>
+      ${d.bagian.map((b) => `<div class="draf-bagian"><b>${escapeHtml(b.judul)}${b.disimpan ? " ✔ tersimpan" : ""}</b>${
+        b.items ? b.items.map((i) => `<span>${escapeHtml(i.label)}</span><span>${fmtRp(i.nominal)}</span>`).join("") : "<span>Belum ada data yang cocok</span><span></span>"
+      }</div>`).join("")}
+      <div class="actions">${
+        d.siap ? `<button class="btn-primary draf-simpan">✔ Simpan sebagai tanggal ${tgl}</button>`
+        : d.lengkap ? `<label class="hint kf-check"><input type="checkbox" class="draf-maumbi" /> Deposit MAUMBI sudah disetor</label>
+           <label class="hint kf-check"><input type="checkbox" class="draf-perkamil" /> Deposit PERKAMIL sudah disetor</label>
+           <button class="btn-primary draf-update">▶ Update Harian tanggal ${tgl}</button>` : ""
+      }</div>
+      <div class="result-log draf-hasil hidden"></div>
+    </div>`;
+}
+$("#kas-draf").addEventListener("click", async (e) => {
+  const b = e.target.closest(".draf-simpan, .draf-update");
+  if (!b) return;
+  const kartu = b.closest(".card");
+  const simpan = b.classList.contains("draf-simpan");
+  const tanggal = kartu.dataset.tanggal;
+  if (!confirm(`${simpan ? "Simpan draf kas" : "Jalankan Update Harian"} untuk tanggal ${kfTgl(tanggal)}?`)) return;
+  b.disabled = true;
+  const body = simpan ? { tanggal } : {
+    tanggal,
+    depositMaumbi: kartu.querySelector(".draf-maumbi").checked,
+    depositPerkamil: kartu.querySelector(".draf-perkamil").checked,
+  };
+  let teks;
+  let gagal = false;
+  try {
+    const r = await api(`/api/kas/draf/${simpan ? "simpan" : "update-harian"}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    teks = simpan
+      ? [`Tanggal ${r.tanggal}:`, ...r.hasil.map((h) => `  ${h.ok ? "✔" : "✘"} ${h.judul}${h.ok ? "" : ` — ${h.pesan}`}`)].join("\n")
+      : [`✔ Update Harian selesai — ${r.tanggal}`, ...r.steps.map((s) => "  • " + s)].join("\n");
+    gagal = simpan && r.hasil.some((h) => !h.ok);
+    await loadKasDraf();
+    if (!simpan) $("#kas-draf").classList.remove("hidden"); // hasilnya tetap terbaca sampai halaman dimuat ulang
+    loadStatus();
+    loadDashboard();
+  } catch (err) {
+    teks = "✘ " + err.message;
+    gagal = true;
+    b.disabled = false;
+  }
+  showLog($("#kas-draf .draf-hasil"), teks, gagal);
 });
 
 // Parse daftar NOMOR: dukung satuan ("35, 802") dan rentang ("769-804"), boleh dicampur.
@@ -5231,6 +5351,7 @@ loadDashboard();
 // merah pada judul tab langsung tampil tanpa harus membuka tabnya dulu.
 loadMonBiaya();
 loadSmart();
+loadKasDraf();
 kfPoll(); // status Konfirmasi Biaya Smartlink (tanda 🤖 di tab bila sedang berjalan)
 
 // Daftarkan service worker agar dashboard bisa di-install lewat Chrome (PWA).

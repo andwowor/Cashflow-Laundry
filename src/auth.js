@@ -38,8 +38,9 @@ function checkCredentials(user, pass) {
   return okUser && okPass;
 }
 
-function signToken() {
-  const payload = Buffer.from(JSON.stringify({ u: username(), exp: Date.now() + MAX_AGE_MS })).toString("base64url");
+/** extra: tanda tambahan untuk tab robot, mis. { ro: 1, run: "…" }. */
+function signToken(extra = {}) {
+  const payload = Buffer.from(JSON.stringify({ ...extra, u: username(), exp: Date.now() + MAX_AGE_MS })).toString("base64url");
   const sig = crypto.createHmac("sha256", secret()).update(payload).digest("base64url");
   return `${payload}.${sig}`;
 }
@@ -91,7 +92,8 @@ function clearAuthCookie(res) {
 /** Middleware: lindungi semua route kecuali yang di-whitelist. */
 function requireAuth(req, res, next) {
   const cookies = parseCookies(req);
-  if (verifyToken(cookies[COOKIE_NAME])) return next();
+  req.auth = verifyToken(cookies[COOKIE_NAME]);
+  if (req.auth) return next();
   if (req.path.startsWith("/api/")) {
     return res.status(401).json({ ok: false, error: "unauthorized" });
   }

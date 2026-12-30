@@ -151,6 +151,21 @@
               </div>
             </div>
           </details>
+          <div id="kf-login" class="kf-login hidden">
+            <p class="hint">Layar Smartlink di server. Ketuk kolomnya di gambar, tulis isinya di kotak bawah, lalu tekan
+              <b>Ketik</b>. Isi ketikan tidak disimpan. Kalau muncul CAPTCHA, kerjakan lewat gambar ini juga.</p>
+            <img id="kf-login-img" alt="Layar login Smartlink di server" />
+            <div class="kf-login-form">
+              <input type="password" id="kf-login-teks" placeholder="Teks untuk kolom yang aktif" autocomplete="off" />
+              <button class="btn-primary" data-login="ketik">Ketik</button>
+              <button class="btn-ghost" data-login="tombol" data-tombol="Return">Enter</button>
+              <button class="btn-ghost" data-login="hapus">Kosongkan kolom</button>
+              <button class="btn-ghost" data-login="gulir" data-arah="atas">Gulir ↑</button>
+              <button class="btn-ghost" data-login="gulir" data-arah="bawah">Gulir ↓</button>
+              <button class="btn-ghost" data-login="segarkan">Segarkan gambar</button>
+            </div>
+            <label class="hint kf-check"><input type="checkbox" id="kf-login-lihat" /> Tampilkan teks yang saya tulis</label>
+          </div>
           <div id="kf-panel" class="kf-panel hidden"></div>
         </div>
 
@@ -492,6 +507,7 @@
           <div id="kfk-panel" class="kf-panel hidden"></div>
         </div>
       </div>
+      <div id="kas-draf" class="hidden"></div>
       <div class="upload-row" style="margin-bottom:14px">
         <button id="btn-kas-refresh" class="btn-ghost">⟳ Muat ulang</button>
         <span class="hint" style="margin:0">Perbarui info <b>upload data terakhir</b> &amp; bersihkan pratinjau di semua bagian.</span>

@@ -18,6 +18,9 @@ const cfg = require("./config");
 
 const SMARTLINK_URL = process.env.SMARTLINK_URL || "https://dashboard.smartlink.id/";
 const PROFILE_DIR = process.env.SMARTLINK_PROFILE_DIR || path.join(cfg.DATA_DIR, "smartlink-chrome");
+// Server Linux tanpa monitor: jendela Chrome tidak bisa ditampilkan, jadi login dikerjakan
+// lewat layar di dashboard dan "Tampilkan jendela browser" diabaikan.
+const TANPA_LAYAR = process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
 const VIEW = { width: 1280, height: 800 };
 // Halaman dirender 2× agar teks di kanvas Flutter tajam; screenshot penuh tetap
 // diperkecil ke 1280×800 (skala CSS), zoom memakai resolusi asli.
@@ -627,6 +630,7 @@ module.exports = {
   setFiles,
   redact,
   PROFILE_DIR,
+  TANPA_LAYAR,
   VIEW,
   UI_ACTIONS,
   open,

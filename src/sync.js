@@ -159,19 +159,20 @@ function saveDepositState(s) {
 
 /**
  * Eksekusi tombol "Update Harian" — seluruh rangkaian perintah dalam satu klik.
+ * opts.tanggal (yyyy-mm-dd) + opts.cashflowId: untuk tanggal kerja draf kas, bukan hari ini.
  */
 async function runDailySync(opts = {}) {
   const steps = [];
-  const { day, month, year } = cfg.nowInBusinessTz();
+  const [year, month, day] = (opts.tanggal || cfg.todayIso()).split("-").map(Number);
   const monthName = cfg.MONTH_NAMES_ID[month - 1];
-  const tanggal = cfg.todaySheetDate();
+  const tanggal = opts.tanggal ? cfg.isoToSheetDate(opts.tanggal) : cfg.todaySheetDate();
   const biayaKasId = cfg.BIAYA_KAS_SPREADSHEET_ID;
   // Deposit per outlet hanya ditambahkan bila user mengonfirmasi sudah disetor ke
   // kas bank (lihat tombol Update di tab Monitoring). Default: TIDAK ditambahkan.
   const addDepMaumbi = !!opts.depositMaumbi;
   const addDepPerkamil = !!opts.depositPerkamil;
 
-  const cashflow = await resolveCashflowSpreadsheetId();
+  const cashflow = opts.cashflowId ? { id: opts.cashflowId, source: "draf kas" } : await resolveCashflowSpreadsheetId();
   steps.push(`Spreadsheet CASHFLOW bulan ini: ${cashflow.title || cashflow.id} (sumber: ${cashflow.source}).`);
 
   // Nama sheet REKAP diambil dari spreadsheet (nama PERKAMIL bisa terpotong).

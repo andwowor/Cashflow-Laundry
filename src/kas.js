@@ -75,17 +75,20 @@ async function analyze(jenis, files) {
   });
 }
 
-/** Tulis hasil konfirmasi user ke sel target + tanggal hari ini. */
-async function submit(jenis, items) {
+/**
+ * Tulis hasil konfirmasi user ke sel target + tanggal hari ini.
+ * opts (dipakai draf kas): tanggal (yyyy-mm-dd) & cashflowId milik tanggal itu.
+ */
+async function submit(jenis, items, opts = {}) {
   const target = TARGETS[jenis];
   if (!target) throw new Error(`Jenis upload tidak dikenal: ${jenis}`);
   if (!Array.isArray(items) || items.length === 0) throw new Error("Tidak ada data untuk disimpan.");
 
-  const tanggal = cfg.todaySheetDate();
+  const tanggal = opts.tanggal ? cfg.isoToSheetDate(opts.tanggal) : cfg.todaySheetDate();
   const spreadsheetId =
     target.spreadsheet === "biaya-kas"
       ? cfg.BIAYA_KAS_SPREADSHEET_ID
-      : (await resolveCashflowSpreadsheetId()).id;
+      : opts.cashflowId || (await resolveCashflowSpreadsheetId()).id;
 
   const data = [];
   const written = [];

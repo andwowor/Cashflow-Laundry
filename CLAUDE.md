@@ -216,3 +216,17 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
 - **Alamat internet tetap** (29 Des 2026): Cloudflare named tunnel, proses pm2 `tunnel-kas`, config `~/.cloudflared/kas-laundry.yml` di Mac
   (http2 karena VPN). `src/tunnel.js` membaca alamatnya dari berkas itu; tanpa proses/berkas itu jatuh ke quick tunnel lama (`tunnel`).
   Karena alamatnya publik, `src/loginlimit.js` menahan satu IP 15 menit setelah 10 kali salah login.
+- **Siap jalan di server** (tahap 1 agent harian, disetujui Andre 30 Des 2026; sewa server, pindah data, dan jadwal harian BELUM
+  disetujui). `MODE_CEK_SAJA=1` di `.env` = server uji: `src/modecek.js` menolak (403) semua permintaan yang menulis, termasuk
+  GET `/api/gaji` & `/api/gaji-depan` (keduanya menulis saat dibuka) dan jadwal THR. Endpoint baru yang hanya membaca tetapi
+  memakai POST harus didaftarkan di sana. Aturan yang sama dipakai tab dashboard robot saat "Cek saja" (tanda `ro` di cookie),
+  jadi "Cek saja" ditahan server, bukan hanya prompt. Sisi Smartlink tetap hanya dijaga prompt + pemblokiran Enter/Escape.
+  **Draf kas** (`src/kasdraf.js`, `data/kas_draf.json`, `/api/kas/draf{,/simpan,/update-harian}`): "Cek saja" input_kas menyimpan
+  angka hasil analisis per TANGGAL KERJA + ID spreadsheet CASHFLOW saat itu; disetujui besok pagi → tetap ditulis bertanggal
+  kerja di spreadsheet bulan itu. Bagian yang di sheet sudah bertanggal lebih baru dilewati. `kas.submit`/`runDailySync`
+  menerima `{tanggal, cashflowId}`; tanpa itu = hari ini. Tanggal kerja robot dikunci saat proses mulai (lewat tengah malam aman).
+  **Login Smartlink tanpa layar** (Linux tanpa DISPLAY): gambar layar + klik/ketik lewat `/api/konfirmasi/login/aksi`; teks yang
+  diketik tidak dicatat di mana pun.
+  **Pemasang** `deploy/vps/pasang.sh` (Ubuntu 22.04/24.04 x86_64, aman diulang) + `deploy/vps/ecosystem.config.js`; firewall hanya
+  SSH, akun `laundry`, mulai dalam MODE_CEK_SAJA. Bila `.env` dari Mac disalin menimpa, jalankan ulang pemasang: baris
+  MODE_CEK_SAJA ditambahkan lagi. Jangan menyalakan mode menulis di server selagi Mac masih menulis.

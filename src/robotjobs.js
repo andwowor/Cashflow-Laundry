@@ -7,6 +7,7 @@ const browser = require("./smartlinkbrowser");
 const { driveClient } = require("./google");
 const sheets = require("./sheets");
 const auth = require("./auth");
+const kasdraf = require("./kasdraf");
 
 // =====================================================================
 // Robot skill Smartlink: menjalankan skill milik Andre (yang semula dipakai
@@ -49,6 +50,7 @@ const JOBS = {
     viewport: { width: 568, height: 1000 },
     maxMinutes: 60,
     blockEnterEscape: false,
+    drafKas: true,
   },
   settlement: {
     skill: "settlement-qris-smartlink",
@@ -117,7 +119,12 @@ function systemPrompt(job, { dryRun }) {
   const mode = dryRun
     ? `MODE CEK SAJA (dry run) — Andre menekan tombol "Cek saja". Ikuti jalur "cek saja / dry run" yang
 ditulis skill: kumpulkan data & susun rencana, lalu berhenti sesuai skill. JANGAN menulis, menyimpan,
-mengunggah-lalu-menyimpan, menyetujui, atau membuat transaksi apa pun. Tidak perlu meminta izin.`
+mengunggah-lalu-menyimpan, menyetujui, atau membuat transaksi apa pun. Tidak perlu meminta izin.${job.drafKas ? `
+Tab dashboard pada mode ini tidak bisa menyimpan. Untuk tiap bagian 1–4 kerjakan sampai pratinjau Analisis,
+periksa menurut skill (jumlah baris, sel, bank, selisih ≤ Rp1), lalu:
+- semua cocok → \`catat_draf_kas\` dengan jenis bagian itu. Angkanya jadi draf yang ditulis nanti setelah Andre setuju;
+- tidak cocok atau syaratnya tidak terpenuhi → jangan dicatat, tulis alasannya di laporan.
+Setelah itu kosongkan bagian itu dengan .dz-clear. \`HARI_INI\` = TANGGAL KERJA di pesan pertama, walau jam sudah lewat tengah malam.` : ""}`
     : `MODE JALANKAN — Andre menekan tombol "Jalankan". Izin batch tetap diminta persis seperti skill
 (lewat \`tanya_andre\`, mis. pilihan "Jalankan semua" / "Dry run saja"); tunggu jawabannya.`;
 
@@ -176,6 +183,7 @@ function kickoffText(job, run) {
     `MODE: ${run.dryRun ? "CEK SAJA (dry run)" : "JALANKAN"} — skill ${job.skill}.`,
     `Sekarang: ${t.tanggal} ${t.jam} WITA${t.jam21 ? " (sudah ≥ 21:00)" : " (belum 21:00)"}.`,
   ];
+  if (job.drafKas) lines.push(`TANGGAL KERJA (HARI_INI): ${run.tanggalKerja}.`);
   if (job.tanggalOpsional) {
     lines.push(run.param && run.param.tanggal
       ? `Perintah Andre: jalankan untuk tanggal ${run.param.tanggal} (mode tanggal tertentu D).`
@@ -206,7 +214,7 @@ function kickoffText(job, run) {
 
 const TABS = ["smartlink", "dashboard", "gambar"];
 
-function tools(t, job) {
+function tools(t, job, dryRun) {
   const list = [
     t(
       "tab",
@@ -315,6 +323,17 @@ function tools(t, job) {
       ["ringkasan_id", "ringkasan_en", "butir"]
     ),
   ];
+  if (job.drafKas && dryRun) {
+    list.push(
+      t(
+        "catat_draf_kas",
+        "Simpan hasil Analisis TERAKHIR satu bagian Input Kas sebagai draf bertanggal kerja (belum ditulis ke spreadsheet). " +
+          "Hanya setelah pratinjau bagian itu diperiksa dan semuanya cocok.",
+        { jenis: { type: "string", enum: Object.keys(kasdraf.JENIS) } },
+        ["jenis"]
+      )
+    );
+  }
   if (job.sheetWrite) {
     list.push(
       t(
@@ -340,9 +359,11 @@ function record(run, ctx, text) {
   ctx.log(run, text, "info");
 }
 
-async function ensureDashboardCookie() {
+async function ensureDashboardCookie(run) {
+  // Cek saja → cookie bertanda ro: server menolak semua penyimpanan dari tab robot.
+  const tanda = run.dryRun ? { ro: 1, run: run.id } : {};
   await browser.addCookies([
-    { name: auth.COOKIE_NAME, value: auth.signToken(), url: dashUrl("/"), httpOnly: true, sameSite: "Lax" },
+    { name: auth.COOKIE_NAME, value: auth.signToken(tanda), url: dashUrl("/"), httpOnly: true, sameSite: "Lax" },
   ]);
 }
 
@@ -411,7 +432,7 @@ async function handle(job, run, name, input, ctx) {
       } else if (tab === "dashboard") {
         const p = url ? (url.startsWith("http") ? new URL(url).pathname + new URL(url).hash : url) : "/";
         if (!p.startsWith("/") || p.startsWith("/api/")) throw new Error("Tab dashboard hanya untuk halaman dashboard (mis. '/').");
-        await ensureDashboardCookie();
+        await ensureDashboardCookie(run);
         const exists = browser.tabNames().includes("dashboard");
         await browser.openTab("dashboard", exists && !url ? null : dashUrl(p), DASH_VIEW);
       } else {
@@ -464,7 +485,7 @@ async function handle(job, run, name, input, ctx) {
     case "buka_gambar_drive": {
       const meta = await driveMeta(input.file_id);
       if (!/^image\//.test(meta.mimeType || "")) throw new Error(`File ${meta.name} bukan gambar.`);
-      await ensureDashboardCookie();
+      await ensureDashboardCookie(run);
       await browser.openTab("gambar", dashUrl(`/api/robot/drive/${encodeURIComponent(meta.id)}`), GAMBAR_VIEW);
       ctx.log(run, `🖼 Membuka gambar Drive ${meta.name}`, "detail");
       return { result: { ok: true, nama: meta.name, mimeType: meta.mimeType, aktif: "gambar" } };
@@ -476,6 +497,13 @@ async function handle(job, run, name, input, ctx) {
       let out = JSON.stringify(rows);
       if (out.length > 12000) out = out.slice(0, 12000) + "… (terpotong; persempit range)";
       return { result: out };
+    }
+
+    case "catat_draf_kas": {
+      if (!job.drafKas || !run.dryRun) throw new Error("Draf kas hanya untuk mode CEK SAJA Input Kas.");
+      const b = kasdraf.catat({ runId: run.id, tanggal: run.tanggalKerja, cashflowId: run.cashflowId }, String(input.jenis));
+      record(run, ctx, `🗂 Draf ${kasdraf.JENIS[input.jenis].judul} (${run.tanggalKerja}): ${b.items.map((i) => `${i.key} ${i.nominal}`).join(", ")}`);
+      return { result: { ok: true, tanggal: run.tanggalKerja, items: b.items }, itemBoundary: true };
     }
 
     case "tulis_sheet":

@@ -506,6 +506,15 @@ details.hint summary { cursor: pointer; font-weight: 700; color: var(--teal-dark
 .kf-stop { border-color: var(--err); color: var(--err); }
 .kf-stop:hover { background: var(--err-soft); color: var(--err); border-color: var(--err); }
 .kf-panel { margin-top: 14px; }
+.kf-login { margin-top: 14px; }
+.kf-login.hidden { display: none; }
+.kf-login img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 10px; cursor: crosshair; background: #fff; }
+.kf-login.sibuk img { opacity: 0.55; cursor: progress; }
+.kf-login-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.kf-login-form input { flex: 1 1 220px; min-width: 0; }
+.draf-bagian { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; margin: 0 0 12px; }
+.draf-bagian b { grid-column: 1 / -1; }
+.draf-bagian span:nth-of-type(even) { text-align: right; font-variant-numeric: tabular-nums; }
 .tab-robot { margin-left: 6px; display: inline-block; animation: kf-bob 1.2s ease-in-out infinite; }
 @keyframes kf-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 
