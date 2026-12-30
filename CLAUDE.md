@@ -225,6 +225,10 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   angka hasil analisis per TANGGAL KERJA + ID spreadsheet CASHFLOW saat itu; disetujui besok pagi → tetap ditulis bertanggal
   kerja di spreadsheet bulan itu. Bagian yang di sheet sudah bertanggal lebih baru dilewati. `kas.submit`/`runDailySync`
   menerima `{tanggal, cashflowId}`; tanpa itu = hari ini. Tanggal kerja robot dikunci saat proses mulai (lewat tengah malam aman).
+  **Tanggal file m-banking** (permintaan Andre 30 Des 2026; `src/drivetanggal.js`, `fileHariIni` di job input_kas): file Drive yang
+  isinya bukan diunggah pada tanggal kerja (WITA) ditolak server, di `daftar_drive` (`terkini`) dan `unggah_file`. Tanggal unggah =
+  createdTime atau revisi terbaru (file yang ditimpa memakai createdTime lama); modifiedTime file tidak dipakai karena berubah saat
+  file diganti nama. Revisi tidak terbaca → createdTime, jadi file yang ditimpa dianggap lama.
   **Login Smartlink tanpa layar** (Linux tanpa DISPLAY): gambar layar + klik/ketik lewat `/api/konfirmasi/login/aksi`; teks yang
   diketik tidak dicatat di mana pun.
   **Pemasang** `deploy/vps/pasang.sh` (Ubuntu 22.04/24.04 x86_64, aman diulang) + `deploy/vps/ecosystem.config.js`; firewall hanya

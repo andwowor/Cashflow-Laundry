@@ -8,6 +8,7 @@ const { driveClient } = require("./google");
 const sheets = require("./sheets");
 const auth = require("./auth");
 const kasdraf = require("./kasdraf");
+const drivetanggal = require("./drivetanggal");
 
 // =====================================================================
 // Robot skill Smartlink: menjalankan skill milik Andre (yang semula dipakai
@@ -51,6 +52,8 @@ const JOBS = {
     maxMinutes: 60,
     blockEnterEscape: false,
     drafKas: true,
+    // File Drive (screenshot m-banking) wajib diunggah pada tanggal kerja; dijaga server di daftar_drive & unggah_file.
+    fileHariIni: true,
   },
   settlement: {
     skill: "settlement-qris-smartlink",
@@ -173,6 +176,12 @@ ${mode}
   Gunakan \`tanya_andre\` untuk izin batch dan untuk keputusan yang menurut skill harus ditunggu sebelum lanjut.
 - Ragu = lewati, catat, laporkan. Jangan mengarang data.
 
+${job.fileHariIni ? `- SEBELUM mengerjakan apa pun, panggil \`daftar_drive\` untuk folder screenshot m-banking dan baca \`tanggal_unggah\`
+  serta \`terkini\` tiap file (dihitung server; ini menggantikan pemeriksaan createdTime di skill). Bagian 1 hanya jalan bila
+  tepat 4 gambar dan keempatnya \`terkini: true\`. Ada yang \`false\` = file lama yang belum diperbarui: bagian 1 DILEWATI,
+  tulis nama file dan tanggal unggahnya di laporan, minta Andre mengunggah yang baru, lalu lanjutkan bagian 2–4.
+  Aturan ini tidak bisa dilonggarkan lewat \`tanya_andre\`; server juga menolak mengunggah file lama.
+` : ""}
 ## SKILL (teks asli "${job.skill}")
 ${skillText(job)}`;
 }
@@ -372,6 +381,15 @@ async function driveMeta(fileId) {
   return res.data;
 }
 
+async function wajibTerkini(run, fileId) {
+  const { data } = await driveClient().files.get({ fileId, fields: "id,name,createdTime", supportsAllDrives: true });
+  const c = await drivetanggal.periksa(driveClient(), data, run.tanggalKerja);
+  if (!c.terkini) {
+    throw new Error(`File ${data.name} terakhir diunggah ${c.tanggal || "(tidak diketahui)"}, bukan ${run.tanggalKerja}. ` +
+      "Ini kemungkinan file lama, jadi tidak dipakai. Lewati bagian ini dan minta Andre mengunggah screenshot terbaru.");
+  }
+}
+
 async function driveBytes(fileId) {
   const meta = await driveMeta(fileId);
   if (!/^image\//.test(meta.mimeType || "")) throw new Error(`File ${meta.name} bukan gambar (${meta.mimeType}).`);
@@ -457,6 +475,7 @@ async function handle(job, run, name, input, ctx) {
       let file;
       if (input.sumber === "drive") {
         if (!input.file_id) throw new Error("file_id wajib untuk sumber 'drive'.");
+        if (job.fileHariIni) await wajibTerkini(run, input.file_id);
         const { meta, buffer } = await driveBytes(input.file_id);
         file = { name: nama, mimeType: mimeOf(nama, meta.mimeType), buffer };
       } else {
@@ -471,12 +490,19 @@ async function handle(job, run, name, input, ctx) {
     }
 
     case "daftar_drive": {
-      const files = await listDrive(input.folder_id);
+      const files = (await listDrive(input.folder_id)).slice(0, 400);
+      const cek = job.fileHariIni
+        ? await Promise.all(files.slice(0, 40).map((f) => drivetanggal.periksa(driveClient(), f, run.tanggalKerja)))
+        : [];
+      const lama = files.filter((f, i) => cek[i] && !cek[i].terkini);
+      if (lama.length) record(run, ctx, `📅 ${lama.length} dari ${files.length} file Drive bukan unggahan ${run.tanggalKerja}: ${lama.map((f) => f.name).join(", ")}`);
       return {
         result: {
           jumlah: files.length,
-          files: files.slice(0, 400).map((f) => ({
+          ...(job.fileHariIni ? { tanggal_kerja: run.tanggalKerja } : {}),
+          files: files.map((f, i) => ({
             id: f.id, name: f.name, mimeType: f.mimeType, createdTime: toWita(f.createdTime), modifiedTime: toWita(f.modifiedTime),
+            ...(cek[i] ? { tanggal_unggah: toWita(cek[i].diunggah), terkini: cek[i].terkini } : {}),
           })),
         },
       };
