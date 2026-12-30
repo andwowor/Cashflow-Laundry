@@ -622,6 +622,21 @@ async function tulisInputQris(job, run, input, ctx) {
     throw new Error("Range tujuan tidak kosong — baris INPUT QRIS yang sudah ada tidak boleh ditimpa. Baca ulang lalu pilih baris kosong.");
   }
   await sheets.batchWrite(id, [{ range, values: nilai.map((r) => r.map((x) => String(x).trim())) }]);
+  // Serial di baris kosong yang belum berformat tampil sebagai angka (46386). Hanya format kolom A baris
+  // baru; gagal di sini tidak boleh melempar galat, karena nilainya sudah tertulis dan robot akan mengulang.
+  try {
+    const sheetId = await sheets.getSheetId(id, "INPUT QRIS");
+    if (sheetId == null) throw new Error("sheet INPUT QRIS tidak ditemukan"); // tanpa ID, Google memakai sheet pertama
+    await sheets.batchUpdateRequests(id, [{
+      repeatCell: {
+        range: { sheetId, startRowIndex: r1 - 1, endRowIndex: r2, startColumnIndex: 0, endColumnIndex: 1 },
+        cell: { userEnteredFormat: { numberFormat: { type: "DATE", pattern: "dd/mm/yyyy" } } },
+        fields: "userEnteredFormat.numberFormat",
+      },
+    }]);
+  } catch (e) {
+    ctx.log(run, `Format tanggal INPUT QRIS belum terpasang: ${e.message}`, "warn");
+  }
   record(run, ctx, `🧾 Tulis ${meta.name} ${range}: ${nilai.map((r) => r.join(" · ")).join(" | ")}`);
   return { ok: true, ditulis: nilai.length, range };
 }
