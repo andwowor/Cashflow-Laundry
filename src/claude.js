@@ -1,6 +1,7 @@
 "use strict";
 
 const Anthropic = require("@anthropic-ai/sdk");
+const langganan = require("./langganan");
 
 // Sesuai permintaan: otak dashboard menggunakan Claude Sonnet 5.5.
 const MODEL = "claude-sonnet-5-5";
@@ -40,6 +41,7 @@ function firstText(response) {
  * cadangan ikut menjawab), jadi teks jawaban diambil berdasarkan tipenya.
  */
 async function askJson({ maxTokens, system, content, schema }) {
+  if (langganan.aktif()) return langganan.askJson({ model: MODEL, effort: EFFORT, system, content, schema });
   const response = await client().beta.messages.create({
     model: MODEL,
     max_tokens: maxTokens,

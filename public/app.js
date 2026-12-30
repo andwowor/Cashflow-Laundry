@@ -1376,6 +1376,10 @@ function kfWaktu(iso) {
   if (!iso) return "";
   return new Date(iso).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 }
+/** Teks biaya AI; robot lewat langganan Claude tidak ditagih per pemakaian. */
+function kfBiaya(run) {
+  return run.mesin === "langganan" ? "langganan Claude, tanpa biaya API" : "perkiraan biaya AI " + kfCost(run.costUsd);
+}
 function kfCost(usd) {
   return usd == null ? "" : `$${Number(usd).toFixed(2)}`;
 }
@@ -1523,7 +1527,7 @@ function kfRenderProgress(panel, run, k) {
     chips = [`📝 ${c.catatan || 0} item tercatat`];
     if (c.aksi) chips.push(`📤 ${c.aksi} aksi`);
   }
-  chips.push(`🧠 ${run.calls || 0} langkah AI`, `💲 ${kfCost(run.costUsd)}`);
+  chips.push(`🧠 ${run.calls || 0} langkah AI`, `💲 ${run.mesin === "langganan" ? "langganan" : kfCost(run.costUsd)}`);
   panel.querySelector(".kf-stats").innerHTML = chips.map((t) => `<span class="kf-chip">${escapeHtml(t)}</span>`).join("");
 
   if (k.screenAt && String(k.screenAt) !== panel.dataset.shotAt) {
@@ -1628,7 +1632,7 @@ function kfMeta(run) {
     kfWaktu(run.startedAt),
     "durasi " + kfDur(run.elapsedSec),
     `${run.calls || 0} langkah AI`,
-    "perkiraan biaya AI " + kfCost(run.costUsd),
+    kfBiaya(run),
   ];
   if (run.param && run.param.tanggal) meta.splice(1, 0, "tanggal " + kfTgl(run.param.tanggal));
   return meta.join(" · ");

@@ -3,6 +3,7 @@
 const path = require("path");
 const cfg = require("./config");
 const claude = require("./claude");
+const langganan = require("./langganan");
 const browser = require("./smartlinkbrowser");
 const monbiaya = require("./monbiaya");
 const { readRange, resolveCashflowSpreadsheetId } = require("./sheets");
@@ -228,6 +229,7 @@ function publicRun(run) {
     calls: run.usage.calls,
     episodes: run.episodes,
     costUsd: Math.round(run.costUsd * 1000) / 1000,
+    mesin: run.mesin,
     error: run.error,
     errorCode: run.errorCode,
     needLogin: run.needLogin || null,
@@ -748,10 +750,8 @@ function kickoffText(run) {
 }
 
 async function agentLoop(run) {
+  if (run.mesin === "langganan") return agentLangganan(run);
   const f = { fallbacks: true, display: true, strict: true, cache: true };
-  const maxMinutes = process.env.KONFIRMASI_MAX_MINUTES || isBiaya(run) ? MAX_MINUTES : jobOf(run).maxMinutes || MAX_MINUTES; // (env || biaya) ? … : …
-  // Waktu menunggu jawaban Andre tidak dihitung ke batas waktu.
-  const overDeadline = () => Date.now() - (run.waitMs || 0) > Date.parse(run.startedAt) + maxMinutes * 60000;
   let messages = null;
   let ctxTokens = 0;
   let bytes = 0;
@@ -769,16 +769,7 @@ async function agentLoop(run) {
 
   for (;;) {
     if (run.cancel) throw cancelError();
-    if (overDeadline()) {
-      const e = new Error(`Dihentikan otomatis: melewati batas waktu ${maxMinutes} menit.`);
-      e.code = "LIMIT";
-      throw e;
-    }
-    if (run.usage.calls >= MAX_CALLS) {
-      const e = new Error(`Dihentikan otomatis: melewati batas ${MAX_CALLS} langkah AI.`);
-      e.code = "LIMIT";
-      throw e;
-    }
+    cekBatas(run);
 
     const resp = await callClaude(run, messages, f);
     ctxTokens = accountUsage(run, resp.usage);
@@ -800,7 +791,7 @@ async function agentLoop(run) {
       if (nudges++ < 2) {
         messages.push({
           role: "user",
-          content: [{ type: "text", text: "Lanjutkan prosedurnya tanpa bertanya sampai antrean habis. Bila sudah selesai, panggil laporan_akhir." }],
+          content: [{ type: "text", text: LANJUTKAN }],
         });
         continue;
       }
@@ -819,6 +810,142 @@ async function agentLoop(run) {
 
     if ((ctxTokens > EPISODE_SOFT_TOKENS && itemBoundary) || ctxTokens > EPISODE_HARD_TOKENS || bytes > EPISODE_MAX_BYTES) {
       await newEpisode();
+    }
+  }
+}
+
+/** Batas waktu & langkah, sama untuk kedua mesin AI. */
+function cekBatas(run) {
+  const maxMinutes = process.env.KONFIRMASI_MAX_MINUTES || isBiaya(run) ? MAX_MINUTES : jobOf(run).maxMinutes || MAX_MINUTES; // (env || biaya) ? … : …
+  const batas = (pesan) => Object.assign(new Error("Dihentikan otomatis: melewati batas " + pesan), { code: "LIMIT" });
+  // Waktu menunggu jawaban Andre tidak dihitung ke batas waktu.
+  const menunggu = (run.waitMs || 0) + (run.question ? Date.now() - Date.parse(run.question.at) : 0);
+  if (Date.now() - menunggu > Date.parse(run.startedAt) + maxMinutes * 60000) throw batas(`waktu ${maxMinutes} menit.`);
+  if (run.usage.calls >= MAX_CALLS) throw batas(`${MAX_CALLS} langkah AI.`);
+}
+
+const LANJUTKAN = "Lanjutkan prosedurnya tanpa bertanya sampai antrean habis. Bila sudah selesai, panggil laporan_akhir.";
+// Tetap boleh setelah aksi gagal; alat lain ditahan sampai AI melihat layar lagi.
+const BOLEH_SETELAH_GAGAL = new Set(["screenshot", "progres", "baca_menu", "butuh_login", "laporan_akhir"]);
+
+/**
+ * Loop agen lewat langganan Claude: Claude Code memegang percakapan, sedangkan semua aksi tetap lewat
+ * executeTools (penjagaan sama dengan mesin API). Sesi baru dimulai pada ambang konteks yang sama.
+ */
+async function agentLangganan(run) {
+  const tools = [
+    ...langganan.KOMPUTER,
+    ...toolsFor(run, false).map((d) => ({ name: d.name, description: d.description, inputSchema: d.input_schema })),
+  ];
+  const nama = new Set(tools.map((d) => d.name));
+  for (let lanjut = true; lanjut; ) {
+    lanjut = false;
+    if (run.cancel) throw cancelError();
+    cekBatas(run);
+    run.episodes++;
+    if (run.episodes > 1) log(run, `Melanjutkan di sesi AI baru (bagian ${run.episodes}) agar tetap ringan.`, "detail");
+    const shot = await browser.screenshot();
+    let ctxTokens = 0;
+    let bytes = shot.length;
+    let nudges = 0;
+    let gagal = false;
+    let tutup = false; // sesi ini sudah diakhiri: panggilan yang tersisa tidak dijalankan
+    let kontrol = null;
+    let sibuk = Promise.resolve();
+    const pesan = new Set();
+    const akhiri = (galat) => {
+      tutup = true;
+      kontrol.akhiri(galat);
+    };
+
+    const panggil = async (name, input) => {
+      const tolak = (text) => ({ content: [{ type: "text", text }], isError: true });
+      if (tutup || run.cancel) return tolak("Tidak dijalankan: proses sudah diakhiri.");
+      if (!nama.has(name)) return tolak("Tool tidak dikenal: " + name);
+      if (gagal && !BOLEH_SETELAH_GAGAL.has(name)) return tolak("Tidak dijalankan: langkah sebelumnya gagal. Ambil screenshot dulu, lalu putuskan langkah berikutnya.");
+      const use = { id: name, name, input };
+      if (langganan.NAMA_KOMPUTER.has(name)) use.toolset_name = "computer";
+      let out;
+      try {
+        out = await executeTools(run, [use], false);
+      } catch (e) {
+        akhiri(e);
+        return tolak(String(e.message || e));
+      }
+      const r = out.results[0];
+      gagal = !!r.is_error;
+      if (out.stop) {
+        akhiri();
+        return tolak("Selesai.");
+      }
+      const isi = typeof r.content === "string" ? [{ type: "text", text: r.content }] : r.content;
+      for (const c of isi) if (c.type === "image") bytes += c.source.data.length;
+      if ((ctxTokens > EPISODE_SOFT_TOKENS && out.itemBoundary) || ctxTokens > EPISODE_HARD_TOKENS || bytes > EPISODE_MAX_BYTES) {
+        lanjut = true;
+        akhiri();
+      }
+      return {
+        content: isi.map((c) => (c.type === "image" ? { type: "image", data: c.source.data, mimeType: c.source.media_type } : c)),
+        isError: !!r.is_error,
+      };
+    };
+
+    const server = await langganan.serverMcp({ tools, panggil: (n, i) => (sibuk = panggil(n, i)) });
+    const jaga = setInterval(() => {
+      if (!kontrol || tutup) return;
+      if (run.cancel) return akhiri(cancelError());
+      try { cekBatas(run); } catch (e) { akhiri(e); }
+    }, 1000);
+    try {
+      await langganan.jalankan({
+        model: claude.MODEL,
+        effort: EFFORT,
+        system: run.systemText,
+        content: [{ type: "text", text: kickoffText(run) }, imageBlock(shot)],
+        mcp: server.config,
+        onMulai: (k) => {
+          kontrol = k;
+          run.abort = { abort: () => akhiri(cancelError()) };
+        },
+        onEvent: (ev, { kirim }) => {
+          if (ev.type === "system" && ev.subtype === "init") {
+            const mcp = (ev.mcp_servers || []).find((m) => m.name === "robot");
+            if (!mcp || mcp.status !== "connected") akhiri(new Error("Claude Code tidak tersambung ke alat robot."));
+            // Pengaman: jangan pernah berjalan dengan alat lain atau tertagih ke API key.
+            const asing = (ev.tools || []).filter((t) => !t.startsWith("mcp__robot__"));
+            if (asing.length) akhiri(new Error("Claude Code membawa alat yang tidak diizinkan: " + asing.join(", ")));
+            if (ev.apiKeySource && !["none", "oauth"].includes(ev.apiKeySource)) akhiri(new Error("Claude Code memakai API key, bukan langganan. Dihentikan agar tidak ditagih."));
+          } else if (ev.type === "system" && ev.subtype === "api_retry") {
+            log(run, `Koneksi ke Claude bermasalah (${ev.error_status || "jaringan"}), mencoba lagi…`, "detail");
+          } else if (ev.type === "assistant" && ev.message) {
+            const m = ev.message;
+            const u = m.usage || {};
+            if (m.id && !pesan.has(m.id)) {
+              pesan.add(m.id);
+              run.usage.calls++;
+              run.usage.input += u.input_tokens || 0;
+              run.usage.cacheRead += u.cache_read_input_tokens || 0;
+              run.usage.cacheWrite += u.cache_creation_input_tokens || 0;
+            }
+            ctxTokens = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0);
+            for (const b of m.content || []) if (b.type === "text" && b.text && b.text.trim()) log(run, b.text.trim(), "ai");
+          } else if (ev.type === "result") {
+            run.usage.output += (ev.usage && ev.usage.output_tokens) || 0;
+            if (ev.stop_reason === "refusal") return akhiri(Object.assign(new Error("Claude menolak melanjutkan proses ini."), { code: "REFUSAL" }));
+            if (ev.is_error) return akhiri(new Error(langganan.pesanGalat(ev.result || (ev.errors || []).join("; "), ev.api_error_status)));
+            if (nudges++ < 2) return kirim([{ type: "text", text: LANJUTKAN }]);
+            log(run, "AI berhenti tanpa laporan akhir.", "warn");
+            akhiri();
+          }
+        },
+      });
+    } finally {
+      tutup = true;
+      run.abort = null;
+      clearInterval(jaga);
+      if (run.answer) run.answer("Proses sudah berakhir."); // pertanyaan yang belum dijawab tidak menahan penutupan
+      await sibuk.catch(() => {}); // aksi yang sedang berjalan selesai dulu sebelum browser ditutup
+      server.tutup();
     }
   }
 }
@@ -911,7 +1038,7 @@ async function buildReport(run) {
     ringkasanId: run.final ? run.final.ringkasanId : "",
     ringkasanEn: run.final ? run.final.ringkasanEn : "",
     dashboard,
-    biayaAi: { usd: Math.round(run.costUsd * 1000) / 1000, langkah: run.usage.calls, sesi: run.episodes },
+    biayaAi: { usd: Math.round(run.costUsd * 1000) / 1000, langkah: run.usage.calls, sesi: run.episodes, mesin: run.mesin },
   };
   rep.teks = buildText(rep);
   return rep;
@@ -942,6 +1069,7 @@ async function runAgent(run) {
     if (run.cancel) throw cancelError();
     await browser.setViewport("smartlink", isBiaya(run) ? browser.VIEW : jobOf(run).viewport);
     await browser.gotoSmartlink();
+    if (run.cancel) throw cancelError(); // dihentikan saat Smartlink masih dibuka
     run.phase = "running";
     log(run, "Smartlink terbuka. Claude mulai bekerja…");
     await agentLoop(run);
@@ -995,8 +1123,8 @@ function start({ job = "biaya", dryRun = false, showBrowser = false, param = {} 
     throw e;
   }
   if (modecek.aktif() && !dryRun) throw new Error("Server ini masih mode CEK SAJA. Pakai tombol “Cek saja”.");
-  if (!process.env.ANTHROPIC_API_KEY) {
-    throw new Error("ANTHROPIC_API_KEY belum diisi di .env — fitur ini memakai Claude.");
+  if (!langganan.aktif() && !process.env.ANTHROPIC_API_KEY) {
+    throw new Error("Akses Claude belum diisi di .env (CLAUDE_CODE_OAUTH_TOKEN atau ANTHROPIC_API_KEY).");
   }
   const p = {};
   if (param && param.tanggal) {
@@ -1026,6 +1154,7 @@ function start({ job = "biaya", dryRun = false, showBrowser = false, param = {} 
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 },
     episodes: 0,
     costUsd: 0,
+    mesin: langganan.aktif() ? "langganan" : "api", // dikunci saat proses mulai
     report: null,
     error: null,
     errorCode: null,
@@ -1106,7 +1235,7 @@ function status() {
     runs,
     history: history.map((h) => ({
       id: h.id, job: h.job || "biaya", jobTitle: h.jobTitle || "Konfirmasi Biaya Outlet", mode: h.mode, phase: h.phase,
-      startedAt: h.startedAt, finishedAt: h.finishedAt, counts: h.counts, costUsd: h.costUsd, error: h.error,
+      startedAt: h.startedAt, finishedAt: h.finishedAt, counts: h.counts, costUsd: h.costUsd, mesin: h.mesin, error: h.error,
     })),
     login: {
       open: !active && browser.isOpen() && (_loginJauh || browser.isHeadless() === false),
@@ -1115,7 +1244,7 @@ function status() {
     },
     akun: akun.info(),
     screenAt: shot ? shot.at : null,
-    apiKey: !!process.env.ANTHROPIC_API_KEY,
+    apiKey: langganan.aktif() || !!process.env.ANTHROPIC_API_KEY,
   };
 }
 

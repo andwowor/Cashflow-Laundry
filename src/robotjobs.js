@@ -670,7 +670,7 @@ function buildReport(job, run) {
     catatan: run.notes.map((n) => n.text),
     tanya: run.qa.map((q) => ({ pertanyaan: q.pertanyaan, jawaban: q.jawaban, otomatis: !!q.otomatis })),
     aksi: run.actions.map((a) => a.text),
-    biayaAi: { usd: Math.round(run.costUsd * 1000) / 1000, langkah: run.usage.calls, sesi: run.episodes },
+    biayaAi: { usd: Math.round(run.costUsd * 1000) / 1000, langkah: run.usage.calls, sesi: run.episodes, mesin: run.mesin },
     teks: L.join("\n"),
   };
 }

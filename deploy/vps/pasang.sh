@@ -48,6 +48,12 @@ if ! command -v cloudflared >/dev/null; then
   apt-get update -q && apt-get install -yq cloudflared
 fi
 command -v pm2 >/dev/null || npm install -g --no-audit --no-fund pm2
+# Versi dikunci: robot (src/langganan.js) diuji dengan versi ini.
+CLAUDE_VERSI=2.1.358
+if ! claude --version 2>/dev/null | grep -q "^$CLAUDE_VERSI "; then
+  info "Claude Code (robot lewat langganan Claude)"
+  npm install -g --no-audit --no-fund "@anthropic-ai/claude-code@$CLAUDE_VERSI"
+fi
 
 if [ "$(swapon --noheadings --show | wc -l)" = 0 ] && [ ! -e /swapfile ]; then
   info "Swap 2 GB (cadangan memori untuk Chrome)"

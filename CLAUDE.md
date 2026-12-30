@@ -234,3 +234,10 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   **Pemasang** `deploy/vps/pasang.sh` (Ubuntu 22.04/24.04 x86_64, aman diulang) + `deploy/vps/ecosystem.config.js`; firewall hanya
   SSH, akun `laundry`, mulai dalam MODE_CEK_SAJA. Bila `.env` dari Mac disalin menimpa, jalankan ulang pemasang: baris
   MODE_CEK_SAJA ditambahkan lagi. Jangan menyalakan mode menulis di server selagi Mac masih menulis.
+  **Mesin AI lewat langganan Claude** (keputusan Andre 30 Des 2026: tanpa biaya API; `src/langganan.js`): aktif bila
+  `CLAUDE_CODE_OAUTH_TOKEN` ada di `.env` (diisi `deploy/vps/langganan.sh` dari `claude setup-token`; Mac tanpa token tetap memakai API).
+  Robot (`agentLangganan` di `konfirmasi.js`) dan analisis gambar (`claude.askJson`) lalu berjalan lewat `claude -p` resmi, tanpa alat
+  bawaan; alat robot diberikan lewat server MCP di 127.0.0.1 dan tetap melalui `executeTools`, jadi semua penjagaan sama. API key tidak
+  pernah diteruskan (di mode `-p` ia selalu didahulukan → tertagih) dan tidak ada pengalihan otomatis ke API saat batas langganan
+  habis. Setelah satu aksi gagal, AI wajib screenshot dulu. Versi Claude Code dikunci di `pasang.sh`; menaikkannya = uji ulang dengan
+  tiruan API streaming (`LANGGANAN_BASE_URL`).
