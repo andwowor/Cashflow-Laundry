@@ -4642,16 +4642,25 @@ function gjTabelStatusHtml(d, idTabel) {
       </tr>`;
     })
     .join("");
-  const t = d.total;
+  // Total kedua: hanya rekening bank (saldo & gaji tunai tidak ikut dihitung) — permintaan Andre 31 Des 2026.
+  const bank = d.status.filter((s) => s.kode !== "TUNAI");
+  const jumlah = (k) => bank.reduce((a, s) => a + (s[k] || 0), 0);
+  const tanpaTunai = {
+    saldo: jumlah("saldo"), saldoMinimum: jumlah("saldoMinimum"), returnInvestasi: jumlah("returnInvestasi"),
+    kebutuhan: jumlah("kebutuhan"), sisa: jumlah("sisa"),
+  };
+  const barisTotal = (judul, sub, t) => `<tr><td class="gj-rek"><b>${judul}</b>${sub ? `<div class="gj-kecil">${sub}</div>` : ""}</td>
+      <td class="num" data-label="Saldo terkini">${gjRp(t.saldo)}</td>
+      <td class="num" data-label="Saldo minimum">${gjRp(-t.saldoMinimum)}</td>
+      <td class="num" data-label="Return investasi">${t.returnInvestasi ? gjRp(-t.returnInvestasi) : "–"}</td>
+      <td class="num" data-label="Kebutuhan gaji">${gjRp(-t.kebutuhan)}</td>
+      <td class="num gj-sisa ${t.sisa < 0 ? "neg" : "pos"}" data-label="Sisa setelah gaji">${gjRp(t.sisa)}</td><td class="gj-kosong"></td></tr>`;
   return `<table id="${idTabel}" class="gj-status-tabel"><thead><tr>
       <th>Rekening / kas</th><th class="num">Saldo terkini</th><th class="num">Saldo minimum</th><th class="num">Return investasi</th>
       <th class="num">Kebutuhan gaji</th><th class="num">Sisa setelah gaji</th><th>Status</th></tr></thead>
     <tbody>${baris}</tbody>
-    <tfoot><tr><td class="gj-rek"><b>TOTAL</b></td><td class="num" data-label="Saldo terkini">${gjRp(t.saldo)}</td>
-      <td class="num" data-label="Saldo minimum">${gjRp(-t.saldoMinimum)}</td>
-      <td class="num" data-label="Return investasi">${t.returnInvestasi ? gjRp(-t.returnInvestasi) : "–"}</td>
-      <td class="num" data-label="Kebutuhan gaji">${gjRp(-t.kebutuhan)}</td>
-      <td class="num gj-sisa ${t.sisa < 0 ? "neg" : "pos"}" data-label="Sisa setelah gaji">${gjRp(t.sisa)}</td><td class="gj-kosong"></td></tr></tfoot></table>`;
+    <tfoot>${barisTotal("TOTAL", "", d.total)}
+      ${barisTotal("TOTAL TANPA KAS TUNAI", "hanya rekening bank", tanpaTunai)}</tfoot></table>`;
 }
 
 /**
