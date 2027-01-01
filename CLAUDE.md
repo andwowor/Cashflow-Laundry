@@ -248,10 +248,11 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   **Agent harian** (disetujui Andre 30 Des 2026 22.53; `src/agentharian.js`, `/api/agent/{status,cek,setujui,stop}`, kartu di Beranda):
   "Cek semua" menjalankan keenam robot berurutan sebagai cek saja; bila hari itu belum ada cek DAN keempat bagian Input Kas
   belum tersimpan hari itu (pilihan Andre 1 Jan 2027), server memulainya sendiri 23.30 WITA
-  (`MATIKAN_AGENT=1` untuk uji). Tidak ada yang ditulis sebelum Andre menekan "Setujui dan tulis". Urutan tulis: konfirmasi biaya →
-  input biaya → settlement → kas → konfirmasi setoran → input setoran. Robot menerima `rencana` = butir berstatus SIAP dari cek; item di
+  (`MATIKAN_AGENT=1` untuk uji). Tidak ada yang ditulis sebelum Andre menekan "Setujui dan tulis". Urutan (Andre, 1 Jan 2027; cek, tulis, dan
+  tampilan): konfirmasi biaya → konfirmasi setoran → input biaya → input setoran → settlement → kas → Update Harian. Saat cek, kas didahulukan
+  mulai 23.40 agar saldonya terbaca sebelum tengah malam. Robot menerima `rencana` = butir berstatus SIAP dari cek; item di
   luar itu dilewati (konfirmasi biaya: ditahan server per KODE TRANSAKSI; robot lain: lewat prompt) dan `tanya_andre` dijawab otomatis.
-  Kas ditulis dari draf bertanggal kerja: dibaca ulang setelah biaya masuk bila masih hari yang sama (saldo m-banking harus tetap sama
+  Kas ditulis dari draf bertanggal kerja: dibaca ulang setelah biaya/setoran masuk bila masih hari yang sama (saldo m-banking harus tetap sama
   dengan yang disetujui), lewat tengah malam memakai angka hasil cek. Cek sebelum 15.00 = susulan hari kemarin; kas tidak dibaca ulang.
   Ringkasan > 1 hari tidak bisa disetujui. Langkah penutup selalu Update Harian (permintaan Andre 1 Jan 2027; `update_harian`): deposit kedua outlet "Belum", memakai tanggal kerja + CASHFLOW bulan itu, hanya bila keempat bagian kas tanggal itu tersimpan; laporan kas outlet 0 tetap ditulis tetapi diperingatkan, dan bisa diulang (`/api/agent/ulangi-update`). State: `data/agent_harian.json`; proses yang terputus restart
   ditandai gagal, tidak diteruskan. Pembaruan aplikasi ditolak selama robot bekerja. Draf kas yang lebih lama dari simpanan Input Kas

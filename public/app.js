@@ -2029,7 +2029,7 @@ function agRender() {
   el.innerHTML = `<h3>Agent harian</h3>
     ${d ? `<p class="ag-ket">${AG.aktif ? '<span class="kf-spin"></span> ' : ""}${escapeHtml(judul)}</p>` : ""}
     ${d && !d.kedaluwarsa ? d.langkah.map((l) => agLangkah(l, d.fase)).join("") : ""}
-    ${kasBerubah ? '<p class="hint">Bila disetujui sebelum tengah malam, kas aplikasi dibaca ulang setelah biaya masuk, jadi angkanya bisa berbeda dari yang tampil di sini.</p>' : ""}
+    ${kasBerubah ? '<p class="hint">Bila disetujui sebelum tengah malam, kas aplikasi dibaca ulang setelah biaya dan setoran masuk, jadi angkanya bisa berbeda dari yang tampil di sini.</p>' : ""}
     ${siap && AG.cekSaja ? '<p class="hint">Server ini mode cek saja, jadi ringkasan tidak bisa disetujui.</p>' : ""}
     <div class="actions">
       ${siap && !AG.cekSaja ? `<button class="btn-primary ag-setujui" data-id="${escapeHtml(d.id)}">✔ Setujui dan tulis</button>` : ""}

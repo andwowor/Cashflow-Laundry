@@ -24,11 +24,10 @@ const JUDUL = {
 // Penutup wajib (Andre, 1 Jan 2027): tombol UPDATE di Beranda, deposit kedua outlet selalu dijawab "Belum".
 const AKHIR = "update_harian";
 const DEPOSIT_BELUM = { depositMaumbi: false, depositPerkamil: false };
-// Kas dicek paling awal supaya tetap terbaca sebelum tengah malam (cek tidak mengubah apa pun, jadi urutannya bebas).
-const URUTAN_CEK = ["input_kas", "biaya", "input_biaya", "settlement", "setoran", "input_setoran"];
-// Penulisan: biaya → QRIS & kas → setoran owner (urutan yang dipilih Andre).
-const URUTAN_TULIS = ["biaya", "input_biaya", "settlement", "input_kas", "setoran", "input_setoran"];
-const MENGUBAH_KAS = ["biaya", "input_biaya", "settlement"];
+// Urutan Andre (1 Jan 2027) untuk cek, tulis, dan tampilan; sesudahnya selalu Update Harian.
+const URUTAN = ["biaya", "setoran", "input_biaya", "input_setoran", "settlement", "input_kas"];
+// Saldo hanya sah dibaca pada tanggal kerjanya: mulai jam ini kas didahulukan supaya tidak terlewat tengah malam.
+const JAM_KAS_DULU = "23:40";
 
 function galat(pesan, status = 409) {
   return Object.assign(new Error(pesan), { status });
@@ -112,9 +111,12 @@ function isiHasil(l, run) {
 }
 
 async function cek(s) {
-  for (const job of URUTAN_CEK) {
+  const sisa = URUTAN.filter((j) => s.langkah[j].status === "antre");
+  while (sisa.length) {
+    const mendesak = sisa.includes("input_kas") && (jamWita() >= JAM_KAS_DULU || cfg.todayIso() !== s.tanggal);
+    const job = mendesak ? "input_kas" : sisa[0];
+    sisa.splice(sisa.indexOf(job), 1);
     const l = s.langkah[job];
-    if (l.status !== "antre") continue;
     if (batal) {
       Object.assign(l, { status: "gagal", pesan: `Belum dicek: ${batal}.` });
       continue;
@@ -147,7 +149,7 @@ const BANK = kasdraf.JENIS.bank.judul;
 const angka = (kas, judul) => JSON.stringify(((kas || []).find((b) => b.judul === judul) || {}).isi || null);
 
 async function tulisKas(s, l, dibaca) {
-  // Biaya & settlement yang baru masuk mengubah kas aplikasi, jadi angkanya dibaca ulang selama masih hari kerjanya.
+  // Biaya, setoran & settlement yang baru masuk mengubah kas aplikasi, jadi angkanya dibaca ulang selama masih hari kerjanya.
   if (dibaca) {
     const run = await robot(s, "input_kas", { dryRun: true });
     if (!run) return Object.assign(l, { status: "gagal", pesan: `Kas belum disimpan: ${batal}.` });
@@ -155,17 +157,17 @@ async function tulisKas(s, l, dibaca) {
       const sebelum = l.kas;
       l.kas = angkaKas(drafKas(s.tanggal));
       if (run.phase !== "done") {
-        return Object.assign(l, { status: "gagal", pesan: `Kas gagal dibaca ulang setelah biaya masuk, jadi belum disimpan. ${GAGAL[run.phase] || run.error || ""}`.trim() });
+        return Object.assign(l, { status: "gagal", pesan: `Kas gagal dibaca ulang setelah biaya dan setoran masuk, jadi belum disimpan. ${GAGAL[run.phase] || run.error || ""}`.trim() });
       }
       if (angka(sebelum, BANK) !== angka(l.kas, BANK)) {
         return Object.assign(l, { status: "gagal", pesan: "Saldo m-banking berbeda dari yang kamu setujui, jadi kas belum disimpan. Periksa di menu Input Kas." });
       }
       const basi = l.kas.filter((b) => b.judul !== BANK && (sebelum || []).some((x) => x.judul === b.judul && x.dicek === b.dicek));
       if (basi.length) {
-        return Object.assign(l, { status: "gagal", pesan: `${basi.map((b) => b.judul).join(", ")} gagal dibaca ulang setelah biaya masuk, jadi kas belum disimpan. Periksa di menu Input Kas.` });
+        return Object.assign(l, { status: "gagal", pesan: `${basi.map((b) => b.judul).join(", ")} gagal dibaca ulang setelah biaya dan setoran masuk, jadi kas belum disimpan. Periksa di menu Input Kas.` });
       }
-      l.catatan = "Kas aplikasi dibaca ulang setelah biaya masuk.";
-    } else l.catatan = "Sudah lewat tengah malam: angka kas memakai hasil cek, yaitu sebelum biaya ini masuk.";
+      l.catatan = "Kas aplikasi dibaca ulang setelah biaya dan setoran masuk.";
+    } else l.catatan = "Sudah lewat tengah malam: angka kas memakai hasil cek, yaitu sebelum biaya dan setoran ini masuk.";
   }
   const r = await kasdraf.simpan(s.tanggal);
   const gagal = r.hasil.filter((h) => !h.ok);
@@ -185,7 +187,7 @@ function rencana(l) {
 
 async function tulis(s) {
   let kasBerubah = false;
-  for (const job of URUTAN_TULIS) {
+  for (const job of URUTAN) {
     const l = s.langkah[job];
     if (!l || l.status !== "antre") continue;
     if (batal) {
@@ -197,7 +199,7 @@ async function tulis(s) {
     try {
       if (job === "input_kas") await tulisKas(s, l, kasBerubah);
       else {
-        if (MENGUBAH_KAS.includes(job)) kasBerubah = true;
+        kasBerubah = true;
         const run = await robot(s, job, { dryRun: false, rencana: rencana(l) });
         if (!run) Object.assign(l, { status: "gagal", pesan: `Belum dikerjakan: ${batal}.` });
         else {
@@ -272,7 +274,7 @@ function mulaiCek(oleh = "tombol") {
   const tanggal = susulan ? cfg.isoGeser(hariIni, -1) : hariIni;
   const lama = muat();
   const langkah = {};
-  for (const job of URUTAN_CEK) langkah[job] = { status: "antre", pesan: "", ringkasan: "", rincian: [] };
+  for (const job of [...URUTAN, AKHIR]) langkah[job] = { status: "antre", pesan: "", ringkasan: "", rincian: [] };
   if (susulan) {
     // Saldo pagi bukan saldo tadi malam: pakai draf semalam bila ada, jangan membaca ulang.
     const d = drafKas(tanggal);
@@ -291,7 +293,7 @@ function setujui({ id, pilih } = {}) {
   const s = muat();
   if (!s || s.id !== id || s.fase !== "siap") throw galat("Ringkasan ini sudah tidak berlaku. Muat ulang halaman.");
   if (s.tanggal < cfg.isoGeser(cfg.todayIso(), -1)) throw galat("Ringkasan ini sudah lebih dari satu hari. Tekan “Cek semua” lagi supaya datanya terbaru.");
-  const dipilih = URUTAN_TULIS.filter((j) => Array.isArray(pilih) && pilih.includes(j) && s.langkah[j] && s.langkah[j].status === "siap");
+  const dipilih = URUTAN.filter((j) => Array.isArray(pilih) && pilih.includes(j) && s.langkah[j] && s.langkah[j].status === "siap");
   const akhirSiap = !!s.langkah[AKHIR] && s.langkah[AKHIR].status === "siap";
   if (!dipilih.length && !akhirSiap) throw galat("Belum ada bagian yang dipilih.", 400);
   for (const [job, l] of Object.entries(s.langkah)) {
@@ -336,7 +338,7 @@ function status() {
       ...s,
       tanggalLabel: cfg.isoToSheetDate(s.tanggal),
       kedaluwarsa: s.fase === "siap" && s.tanggal < cfg.isoGeser(cfg.todayIso(), -1),
-      langkah: [...(s.fase === "cek" || s.fase === "siap" ? URUTAN_CEK : URUTAN_TULIS), AKHIR].filter((job) => s.langkah[job]).map((job) => ({ job, judul: JUDUL[job], ...s.langkah[job] })),
+      langkah: [...URUTAN, AKHIR].filter((job) => s.langkah[job]).map((job) => ({ job, judul: JUDUL[job], ...s.langkah[job] })),
     },
   };
 }
