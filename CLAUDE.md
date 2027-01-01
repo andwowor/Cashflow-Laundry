@@ -243,7 +243,8 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   habis. Setelah satu aksi gagal, AI wajib screenshot dulu. Versi Claude Code dikunci di `pasang.sh`; menaikkannya = uji ulang dengan
   tiruan API streaming (`LANGGANAN_BASE_URL`).
   **Agent harian** (disetujui Andre 30 Des 2026 22.53; `src/agentharian.js`, `/api/agent/{status,cek,setujui,stop}`, kartu di Beranda):
-  "Cek semua" menjalankan keenam robot berurutan sebagai cek saja; bila hari itu belum ada cek, server memulainya sendiri 23.30 WITA
+  "Cek semua" menjalankan keenam robot berurutan sebagai cek saja; bila hari itu belum ada cek DAN keempat bagian Input Kas
+  belum tersimpan hari itu (pilihan Andre 1 Jan 2027), server memulainya sendiri 23.30 WITA
   (`MATIKAN_AGENT=1` untuk uji). Tidak ada yang ditulis sebelum Andre menekan "Setujui dan tulis". Urutan tulis: konfirmasi biaya →
   input biaya → settlement → kas → konfirmasi setoran → input setoran. Robot menerima `rencana` = butir berstatus SIAP dari cek; item di
   luar itu dilewati (konfirmasi biaya: ditahan server per KODE TRANSAKSI; robot lain: lewat prompt) dan `tanya_andre` dijawab otomatis.

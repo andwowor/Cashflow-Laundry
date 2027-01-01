@@ -286,11 +286,18 @@ function status() {
   };
 }
 
-/** Cadangan 23.30: hanya bila hari ini belum ada cek dari agent. */
+/** Keempat bagian Input Kas sudah disimpan hari ini (lewat menu, robot, maupun draf). */
+function kasTersimpan() {
+  const u = cfg.getUploads();
+  return Object.keys(kasdraf.JENIS).every((j) => u[j] && u[j].today);
+}
+
+/** Cadangan 23.30: hanya bila hari ini belum ada cek dari agent dan Input Kas belum tersimpan (Andre, 1 Jan 2027). */
 function periksaJadwal() {
   if (berjalan || jamWita() < JAM_CADANGAN) return;
   const s = muat();
   if (s && s.tanggal === cfg.todayIso()) return;
+  if (kasTersimpan()) return;
   mulaiCek("jadwal");
 }
 

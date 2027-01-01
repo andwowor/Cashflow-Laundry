@@ -2035,7 +2035,7 @@ function agRender() {
       ${AG.aktif ? `<button class="btn-ghost kf-stop ag-stop"${AG.menghentikan ? " disabled" : ""}>${AG.menghentikan ? "Menghentikan…" : "■ Hentikan"}</button>`
         : `<button class="${siap ? "btn-ghost" : "btn-primary"} ag-cek">🔍 ${d ? "Cek ulang semua" : "Cek semua"}</button>`}
     </div>
-    <p class="hint">Cek tidak mengubah data. Kalau belum ada cek hari ini, agent mengecek sendiri pukul ${escapeHtml(AG.jamCadangan)} WITA.</p>
+    <p class="hint">Cek tidak mengubah data. Kalau hari ini belum ada cek dan Input Kas belum tersimpan, agent mengecek sendiri pukul ${escapeHtml(AG.jamCadangan)} WITA.</p>
     <div class="result-log ag-galat hidden"></div>`;
 }
 
