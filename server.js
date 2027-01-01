@@ -684,18 +684,16 @@ app.post("/api/transaksi-harian/kamus/hapus", async (req, res) => {
   }
 });
 
-// ---------- Proyeksi Biaya › isi dari berkas proyeksi laba rugi (.xlsx) ----------
+// ---------- Proyeksi Biaya › isi dari spreadsheet proyeksi di Google Drive ----------
 
 const pbErr = (res, err) => {
   if (!err.status) console.error(err);
   res.status(err.status || 500).json({ ok: false, error: err.message || String(err), data: err.data || null });
 };
 
-app.post("/api/proyeksi/berkas", uploadXlsx.single("file"), async (req, res) => {
+app.get("/api/proyeksi/berkas/drive", async (req, res) => {
   try {
-    if (!req.file) return res.status(400).json({ ok: false, error: "Pilih berkas .xlsx dahulu." });
-    const nama = Buffer.from(req.file.originalname || "", "latin1").toString("utf8");
-    res.json(await proyeksiupload.unggah(req.file.buffer, nama, (req.body || {}).skenario));
+    res.json(await proyeksiupload.dariDrive(req.query.skenario));
   } catch (err) {
     pbErr(res, err);
   }

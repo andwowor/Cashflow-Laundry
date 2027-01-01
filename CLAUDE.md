@@ -194,8 +194,11 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   Setiap simpan memvalidasi ulang di server: ID spreadsheet, SUBJEK baris, bukan formula, dan nilai lama belum berubah
   (bila berubah → 409 + tabel terbaru, tidak menimpa). Ditulis per sel (USER_ENTERED), lalu tabel dibaca ulang agar
   TOTAL ikut terbarui.
-  **Isi dari berkas proyeksi** (`src/proyeksiupload.js`, `/api/proyeksi/berkas{,/pratinjau,/terapkan}`): unggah workbook
-  `Proyeksi_LabaRugi_CoCleanLaundry_…xlsx` → nominal komponen dari sheet "5. Proyeksi MAUMBI"/"6. Proyeksi PERKAMIL"
+  **Isi dari spreadsheet proyeksi** (`src/proyeksiupload.js`, GET `/api/proyeksi/berkas/drive`, POST `/api/proyeksi/berkas{/pratinjau,/terapkan}`):
+  sejak 1 Jan 2027 (permintaan Andre) TIDAK ada unggah Excel lagi; isi terbaru dibaca langsung dari Drive, file `PROYEKSI KEUANGAN CO CLEAN
+  LAUNDRY` (.xlsx di Drive atau Google Sheets, dicari dari namanya karena repo publik; kembar → yang terakhir diubah; harus dibagikan ke
+  akun layanan sebagai Pelihat; nama lain lewat env `PROYEKSI_DRIVE_JUDUL`). Dashboard hanya membaca file itu. Isinya: workbook
+  → nominal komponen dari sheet "5. Proyeksi MAUMBI"/"6. Proyeksi PERKAMIL"
   (cari sheet `Proyeksi <OUTLET>` sesuai kelompok kolom), blok "SKENARIO …" (default REALISTIS, bisa dipilih), kolom
   bulan = bulan spreadsheet CASHFLOW aktif ("Nov 26"; di blok REALISTIS ada juga realisasi "Nov-25" → pilih yang di
   bawah judul PROYEKSI). Cocok per nama SUBJEK, dibulatkan ke rupiah, sel formula dilewati, pratinjau dulu lalu satu

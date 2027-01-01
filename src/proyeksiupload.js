@@ -1,7 +1,7 @@
 "use strict";
 
-// Menu Proyeksi Biaya › "Isi dari berkas proyeksi": baca workbook proyeksi laba rugi
-// (mis. Proyeksi_LabaRugi_CoCleanLaundry_…xlsx), ambil nominal per komponen biaya pada
+// Menu Proyeksi Biaya › "Isi dari spreadsheet proyeksi": baca langsung dari Google Drive workbook
+// "PROYEKSI KEUANGAN CO CLEAN LAUNDRY" (pengganti unggah Excel), ambil nominal per komponen biaya pada
 // bulan berjalan dari sheet "5. Proyeksi MAUMBI" & "6. Proyeksi PERKAMIL", lalu isikan ke
 // kolom bulan berjalan sheet PROYEKSI BIAYA — KECUALI sel yang otomatis (formula).
 //
@@ -23,7 +23,13 @@ const path = require("path");
 const XLSX = require("xlsx");
 const cfg = require("./config");
 const { batchWrite, resolveCashflowSpreadsheetId } = require("./sheets");
+const { driveClient, serviceAccountEmail } = require("./google");
 const proyeksi = require("./proyeksi");
+
+// Spreadsheet sumber dicari dari NAMANYA (repo ini publik, jadi ID Drive tidak ditulis di sini).
+const JUDUL_DRIVE = process.env.PROYEKSI_DRIVE_JUDUL || "PROYEKSI KEUANGAN CO CLEAN LAUNDRY";
+const MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const MIME_GSHEET = "application/vnd.google-apps.spreadsheet";
 
 const BULAN = {
   JAN: 1, JANUARI: 1, JANUARY: 1,
@@ -110,7 +116,7 @@ function hitungWorkbook(buffer) {
   try {
     wb = XLSX.read(buffer, { type: "buffer", cellFormula: true, sheetStubs: true, cellDates: false });
   } catch (e) {
-    throw httpError(400, "Berkas tidak bisa dibaca. Pastikan berkasnya Excel .xlsx yang valid.");
+    throw httpError(400, "Spreadsheet proyeksi tidak bisa dibaca. Pastikan filenya Excel .xlsx atau Google Sheets yang valid.");
   }
   if (!wb.SheetNames || !wb.SheetNames.length) throw httpError(400, "Berkas tidak berisi sheet.");
   let HyperFormula;
@@ -309,6 +315,7 @@ function susunPratinjau(entry, skenario, data) {
   return {
     id: entry.id,
     berkas: entry.nama,
+    sumber: entry.sumber,
     bulan: entry.bulan,
     skenario,
     skenarioList: entry.skenarioList,
@@ -320,9 +327,48 @@ function susunPratinjau(entry, skenario, data) {
   };
 }
 
-/** Unggah berkas → hitung → simpan sementara → pratinjau skenario (default REALISTIS). */
-async function unggah(buffer, namaBerkas, skenario) {
-  if (!buffer || !buffer.length) throw httpError(400, "Pilih berkas .xlsx dahulu.");
+const normJudul = (s) => String(s || "").replace(/\.xlsx$/i, "").replace(/\s+/g, " ").trim().toUpperCase();
+
+/** Cari spreadsheet proyeksi di Drive (Excel .xlsx atau Google Sheets); bila kembar, yang terakhir diubah. */
+async function cariDiDrive(drive) {
+  const res = await drive.files.list({
+    q: `name contains '${JUDUL_DRIVE.replace(/[\\']/g, "\\$&")}' and (mimeType = '${MIME_XLSX}' or mimeType = '${MIME_GSHEET}') and trashed = false`,
+    fields: "files(id,name,mimeType,modifiedTime,webViewLink)",
+    orderBy: "modifiedTime desc",
+    pageSize: 50,
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
+  });
+  const cocok = (res.data.files || []).filter((f) => normJudul(f.name) === normJudul(JUDUL_DRIVE));
+  if (!cocok.length) {
+    const email = await serviceAccountEmail();
+    throw httpError(
+      404,
+      `Spreadsheet "${JUDUL_DRIVE}" belum bisa dibaca dashboard. Di Google Drive, bagikan file itu sebagai Pelihat (Viewer) ke ` +
+        `${email || "akun layanan dashboard"}, dan pastikan namanya tidak diubah.`
+    );
+  }
+  return { file: cocok[0], kembar: cocok.length };
+}
+
+/** Ambil isi terbaru spreadsheet proyeksi dari Drive → pratinjau. Hanya membaca, tidak menulis. */
+async function dariDrive(skenario) {
+  const drive = driveClient();
+  const { file, kembar } = await cariDiDrive(drive);
+  const opsi = { responseType: "arraybuffer" };
+  const res =
+    file.mimeType === MIME_GSHEET
+      ? await drive.files.export({ fileId: file.id, mimeType: MIME_XLSX }, opsi)
+      : await drive.files.get({ fileId: file.id, alt: "media", supportsAllDrives: true }, opsi);
+  return proses(Buffer.from(res.data), file.name, skenario, {
+    url: file.webViewLink || null,
+    diubah: file.modifiedTime ? `${cfg.formatBusinessDateTime(new Date(file.modifiedTime))} ${cfg.tzLabel()}` : null,
+    kembar,
+  });
+}
+
+/** Isi workbook → hitung → simpan sementara → pratinjau skenario (default REALISTIS). */
+async function proses(buffer, namaBerkas, skenario, sumber) {
   const data = await proyeksi.load();
   if (!data.editCols.length) throw httpError(400, `Kolom ${data.monthName} tidak ditemukan di sheet PROYEKSI BIAYA.`);
   const bulan = bulanSheet(data);
@@ -348,13 +394,14 @@ async function unggah(buffer, namaBerkas, skenario) {
     );
   }
   if (!skenarioList.length) {
-    throw httpError(400, `Kolom bulan ${bulan.singkat} (${bulan.label}) tidak ditemukan di sheet proyeksi berkas ini. Pastikan berkasnya mencakup bulan berjalan.`);
+    throw httpError(400, `Kolom bulan ${bulan.singkat} (${bulan.label}) tidak ditemukan di sheet proyeksi berkas ini. Pastikan isinya mencakup bulan berjalan.`);
   }
   bersihkanCache();
   const entry = {
     id: crypto.randomBytes(9).toString("hex"),
     dibuat: Date.now(),
-    nama: String(namaBerkas || "berkas.xlsx"),
+    nama: String(namaBerkas || JUDUL_DRIVE),
+    sumber: sumber || null,
     spreadsheetId: data.spreadsheet.id,
     bulan,
     outlets,
@@ -374,7 +421,7 @@ function pilihSkenario(entry, skenario) {
 function ambilEntry(id) {
   bersihkanCache();
   const entry = cache.get(String(id || ""));
-  if (!entry) throw httpError(410, "Pratinjau sudah kedaluwarsa. Unggah ulang berkasnya.");
+  if (!entry) throw httpError(410, 'Pratinjau sudah kedaluwarsa. Klik "Ambil data terbaru" lagi.');
   return entry;
 }
 
@@ -393,7 +440,7 @@ function terapkan(id, skenario, dilihat) {
     const entry = ambilEntry(id);
     const data = await proyeksi.load();
     if (data.spreadsheet.id !== entry.spreadsheetId) {
-      throw httpError(409, "Spreadsheet CASHFLOW bulan ini sudah berganti sejak berkas diunggah. Unggah ulang berkasnya.");
+      throw httpError(409, 'Spreadsheet CASHFLOW bulan ini sudah berganti sejak pratinjau dibuat. Klik "Ambil data terbaru" lagi.');
     }
     const sk = pilihSkenario(entry, skenario);
     const p = susunPratinjau(entry, sk, data);
@@ -474,7 +521,7 @@ async function statusUndo() {
 
 /**
  * Kembalikan angka lama dari satu kali "isi dari berkas". Hanya sel yang nilainya MASIH sama
- * dengan hasil upload yang dikembalikan — sel yang sudah diubah lagi sesudahnya dibiarkan.
+ * dengan hasil pengisian yang dikembalikan — sel yang sudah diubah lagi sesudahnya dibiarkan.
  */
 function batalkan(undoId) {
   return proyeksi.exclusive(async () => {
@@ -505,7 +552,7 @@ function batalkan(undoId) {
       if (cell.k || !cell.e) { dilewati.push({ ...s, a1, alasan: "sel sekarang otomatis (formula)" }); continue; }
       const now = typeof cell.n === "number" ? cell.n : null;
       if (now == null || Math.abs(now - s.baru) > 1e-9) {
-        dilewati.push({ ...s, a1, alasan: `sudah diubah menjadi ${cell.v || "(kosong)"} setelah upload` });
+        dilewati.push({ ...s, a1, alasan: `sudah diubah menjadi ${cell.v || "(kosong)"} setelah pengisian` });
         continue;
       }
       tulis.push({ ...s, a1 });
@@ -529,4 +576,4 @@ function batalkan(undoId) {
   });
 }
 
-module.exports = { unggah, pratinjau, terapkan, statusUndo, batalkan, parseBulan, ubahFormula, kunci, hitungWorkbook, ekstrakOutlet, UNDO_FILE };
+module.exports = { dariDrive, pratinjau, terapkan, statusUndo, batalkan, parseBulan, ubahFormula, kunci, hitungWorkbook, ekstrakOutlet, UNDO_FILE };

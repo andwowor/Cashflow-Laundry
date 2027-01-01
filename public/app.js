@@ -4046,16 +4046,16 @@ $("#pb-table").addEventListener("keydown", (ev) => {
   if (ev.key === "Enter" || ev.key === "F2") { ev.preventDefault(); pbStartEdit(td); }
 });
 
-// ----- Proyeksi Biaya › isi otomatis dari berkas proyeksi (.xlsx) -----
+// ----- Proyeksi Biaya › isi otomatis dari spreadsheet proyeksi di Google Drive -----
 let PBX = null; // pratinjau berkas yang sedang ditampilkan
 
 const PBX_STATUS = {
   tulis: "akan diisi",
   sama: "sudah sama",
   formula: "otomatis (formula)",
-  "tidak-ada": "tidak ada di berkas",
+  "tidak-ada": "tidak ada di spreadsheet proyeksi",
   galat: "tidak bisa dihitung",
-  kosong: "kosong di berkas",
+  kosong: "kosong di spreadsheet proyeksi",
   "tidak-bisa": "bukan angka",
 };
 
@@ -4083,7 +4083,7 @@ function pbxCell(it) {
   if (!it) return '<td class="pbx-skip">—</td>';
   const tag = (t) => `<span class="pbx-tag">${escapeHtml(t)}</span>`;
   const lama = escapeHtml(it.lamaTeks || "kosong");
-  const diBerkas = it.berkas != null ? ` title="Di berkas: ${escapeHtml(pbxRp(it.berkas))}"` : "";
+  const diBerkas = it.berkas != null ? ` title="Di spreadsheet proyeksi: ${escapeHtml(pbxRp(it.berkas))}"` : "";
   switch (it.status) {
     case "tulis":
       return `<td class="num pbx-tulis"><span class="pbx-lama">${lama}</span> → <b>${escapeHtml(pbxRp(it.baru))}</b></td>`;
@@ -4123,16 +4123,18 @@ function pbxRender() {
         : `<span class="pbx-warn">tidak ada data</span>`;
       s += "</div>";
       o.catatan.forEach((c) => (s += `<div class="pbx-warn">⚠ ${escapeHtml(c)}</div>`));
-      if (o.ekstra.length) s += `<div class="pbx-warn">⚠ Komponen di berkas yang tidak ada di sheet (tidak diisi): ${escapeHtml(o.ekstra.join(", "))}</div>`;
+      if (o.ekstra.length) s += `<div class="pbx-warn">⚠ Komponen di spreadsheet proyeksi yang tidak ada di sheet (tidak diisi): ${escapeHtml(o.ekstra.join(", "))}</div>`;
       return s;
     })
     .join("");
+  const src = p.sumber || {};
   const r = p.ringkas;
   const rows = labels.map((l) => `<tr><td class="pb-sticky">${escapeHtml(l)}</td>${outs.map((o) => pbxCell(by[l][o])).join("")}</tr>`).join("");
   box.innerHTML = `
     <div class="pbx-card">
       <div class="pbx-info">
-        <div>Berkas: <b>${escapeHtml(p.berkas)}</b> · bulan <b>${escapeHtml(p.bulan.label)}</b> (kolom “${escapeHtml(p.bulan.singkat)}” di berkas) · skenario <b>${escapeHtml(p.skenario)}</b></div>
+        <div>Sumber: ${src.url ? `<a href="${escapeHtml(src.url)}" target="_blank" rel="noopener"><b>${escapeHtml(p.berkas)}</b> ↗</a>` : `<b>${escapeHtml(p.berkas)}</b>`}${src.diubah ? ` (terakhir diubah ${escapeHtml(src.diubah)})` : ""} · bulan <b>${escapeHtml(p.bulan.label)}</b> (kolom “${escapeHtml(p.bulan.singkat)}”) · skenario <b>${escapeHtml(p.skenario)}</b></div>
+        ${src.kembar > 1 ? `<div class="pbx-warn">⚠ Ada ${src.kembar} spreadsheet bernama sama di Drive; yang dipakai adalah yang terakhir diubah.</div>` : ""}
         ${sumber}
       </div>
       <div class="pbx-ringkas">
@@ -4142,10 +4144,10 @@ function pbxRender() {
         ${r.lain ? `<span class="pbx-chip pbx-skip">${r.lain} lainnya dilewati</span>` : ""}
       </div>
       <div class="table-wrap"><table id="pbx-grid"><thead><tr><th class="pb-sticky">Komponen</th>${outs
-        .map((o) => `<th>${escapeHtml(o)} · sekarang → dari berkas</th>`)
+        .map((o) => `<th>${escapeHtml(o)} · sekarang → dari proyeksi</th>`)
         .join("")}</tr></thead><tbody>${rows}</tbody></table></div>
       <p class="hint">Nominal dibulatkan ke rupiah terdekat. Sel bertanda <b>ƒ</b> dihitung otomatis oleh formula
-        spreadsheet, jadi tidak diubah (arahkan kursor untuk melihat angka di berkas).</p>
+        spreadsheet, jadi tidak diubah (arahkan kursor untuk melihat angka di spreadsheet proyeksi).</p>
       <div class="upload-row">
         <button id="btn-pbx-simpan" class="btn-primary"${r.tulis ? "" : " disabled"}>✔ Simpan ke spreadsheet (${r.tulis} sel)</button>
         <button id="btn-pbx-batal" class="btn-ghost">Batal</button>
@@ -4164,18 +4166,12 @@ function pbxSibuk(on, teks) {
 }
 
 async function pbxBaca() {
-  const input = $("#pb-file");
-  const file = input.files && input.files[0];
   const out = $("#pb-result");
-  if (!file) { showLog(out, "✘ Pilih berkas proyeksi (.xlsx) dahulu.", true); return; }
-  pbxSibuk(true, "Membaca & menghitung ulang formula berkas…");
+  pbxSibuk(true, "Mengambil & menghitung ulang spreadsheet proyeksi…");
   $("#pb-prev").innerHTML = "";
   PBX = null;
   try {
-    const fd = new FormData();
-    fd.append("file", file, file.name);
-    fd.append("skenario", $("#pb-skenario").value);
-    PBX = await pbxPost("/api/proyeksi/berkas", { method: "POST", body: fd });
+    PBX = await pbxPost("/api/proyeksi/berkas/drive?skenario=" + encodeURIComponent($("#pb-skenario").value));
     out.classList.add("hidden");
     pbxRender();
   } catch (e) {
@@ -4218,7 +4214,6 @@ async function pbxSimpan() {
     const berkas = PBX.berkas;
     PBX = null;
     pbxRender();
-    clearFileInput($("#pb-file"));
     PB = res.data;
     pbRender(null, new Set(res.ditulis.map((x) => pbA1Key(x.a1))));
     PB_UNDO = res.undo || null;
@@ -4241,7 +4236,7 @@ $("#btn-pb-baca").addEventListener("click", pbxBaca);
 $("#pb-skenario").addEventListener("change", () => { if (PBX) pbxPratinjau(); });
 $("#pb-prev").addEventListener("click", (ev) => {
   if (ev.target.closest("#btn-pbx-simpan")) pbxSimpan();
-  else if (ev.target.closest("#btn-pbx-batal")) { PBX = null; pbxRender(); clearFileInput($("#pb-file")); }
+  else if (ev.target.closest("#btn-pbx-batal")) { PBX = null; pbxRender(); }
 });
 
 // ----- Undo: kembalikan angka lama sebelum isi dari berkas -----
@@ -4259,7 +4254,7 @@ function pbUndoRender() {
   const u = PB_UNDO;
   if (!u) { box.innerHTML = ""; return; }
   box.innerHTML = `<div class="pb-undo-box">
-      <div>Isi dari berkas terakhir: <b>${escapeHtml(u.berkas)}</b> (skenario ${escapeHtml(u.skenario)}) ·
+      <div>Pengisian terakhir dari: <b>${escapeHtml(u.berkas)}</b> (skenario ${escapeHtml(u.skenario)}) ·
         ${escapeHtml(u.waktu)} · <b>${u.jumlah} sel</b> diubah.</div>
       <button id="btn-pb-undo" class="btn-ghost">↶ Undo — kembalikan angka lama</button>
     </div>`;
@@ -4278,7 +4273,7 @@ async function pbUndoMuat() {
 async function pbUndo() {
   const u = PB_UNDO;
   if (!u || PB_BUSY) return;
-  if (!window.confirm(`Kembalikan ${u.jumlah} sel ke angka sebelum upload ${u.berkas}?`)) return;
+  if (!window.confirm(`Kembalikan ${u.jumlah} sel ke angka sebelum diisi dari ${u.berkas}?`)) return;
   const out = $("#pb-result");
   const btn = $("#btn-pb-undo");
   btn.disabled = true;
@@ -4294,7 +4289,7 @@ async function pbUndo() {
     pbRender(null, new Set(res.dikembalikan.map((x) => pbA1Key(x.a1))));
     PB_UNDO = res.undo || null;
     pbUndoRender();
-    let msg = `↶ ${res.dikembalikan.length} sel dikembalikan ke angka sebelum upload ${res.berkas}. TOTAL & angka otomatis sudah diperbarui.`;
+    let msg = `↶ ${res.dikembalikan.length} sel dikembalikan ke angka sebelum diisi dari ${res.berkas}. TOTAL & angka otomatis sudah diperbarui.`;
     if (res.dilewati.length) {
       msg += `\n⚠ ${res.dilewati.length} sel tidak dikembalikan:\n` + res.dilewati.map((x) => `  • ${x.outlet} › ${x.label} (${x.a1}): ${x.alasan}`).join("\n");
     }
