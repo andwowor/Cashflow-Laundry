@@ -153,6 +153,7 @@ $$(".tab").forEach((btn) => {
     if (btn.dataset.tab === "deposit" && !DEP_LOADED) loadDeposit();
     if (btn.dataset.tab === "aliran" && !AL_LOADED) alOpen();
     if (btn.dataset.tab === "biaya") ensureManualBiaya();
+    if (btn.dataset.tab === "bukti") bkBuka(); // selalu segarkan & kembali ke folder bulan ini
   });
 });
 
@@ -5472,3 +5473,312 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   });
 }
+
+// ================= Kelola Bukti EDC & Kas Bank =================
+let BE = null; // isi folder EDC yang sedang tampil
+let BE_PILIH = []; // [{file, url, tanggal}]
+let BB = null;
+let BK_SIBUK = false;
+const BK_MIME = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const bkSub = () => $("#tab-bukti .subtab.active").dataset.sub;
+const bkGambarUrl = (f) => `/api/robot/drive/${encodeURIComponent(f.id)}`;
+
+$$("#tab-bukti .subtab").forEach((b) =>
+  b.addEventListener("click", () => {
+    $$("#tab-bukti .subtab").forEach((x) => x.classList.toggle("active", x === b));
+    $$("#tab-bukti .subpanel").forEach((p) => p.classList.toggle("active", p.id === "sub-" + b.dataset.sub));
+    bkBuka();
+  })
+);
+
+function bkBuka() {
+  if (BK_SIBUK) return;
+  if (bkSub() === "buktibank") return bbMuat();
+  // Ada gambar yang sudah dipilih → folder pilihan user jangan diubah diam-diam.
+  return BE && BE_PILIH.length ? beMuat(BE.tahun, BE.bulan) : beMuat();
+}
+
+function bkTerhubung(ya) {
+  $("#bk-sambung").classList.toggle("hidden", ya);
+  beTombol();
+  bbTombol();
+}
+
+function bkIsi(el, files) {
+  el.innerHTML = files.length
+    ? files.map((f, i) => `<button type="button" class="bk-file" data-i="${i}">${
+        f.gambar ? `<img loading="lazy" alt="" src="${bkGambarUrl(f)}" />` : ""
+      }<b>${escapeHtml(f.nama)}</b><small>${escapeHtml(f.diunggah)}</small></button>`).join("")
+    : '<p class="hint">Folder ini masih kosong.</p>';
+  el.querySelectorAll(".bk-file").forEach((b) =>
+    b.addEventListener("click", () => {
+      const f = files[b.dataset.i];
+      if (f.gambar) openImageUrlModal(bkGambarUrl(f), f.nama);
+    })
+  );
+}
+
+/** Tolak berkas selain gambar yang didukung (mis. HEIC) sebelum diunggah. */
+function bkSaring(input, log) {
+  const semua = Array.from(input.files);
+  const salah = semua.filter((f) => !BK_MIME.includes(f.type));
+  if (salah.length) showLog(log, `✘ Bukan gambar PNG/JPG/WebP/GIF, dilewati: ${salah.map((f) => f.name).join(", ")}`, true);
+  else log.classList.add("hidden");
+  return semua.filter((f) => BK_MIME.includes(f.type));
+}
+
+// ----- Menghubungkan (sekali saja) -----
+$("#bk-salin").addEventListener("click", async () => {
+  const info = $("#bk-salin-info");
+  try {
+    const { kode } = await api("/api/bukti/kode", { method: "POST" });
+    const ta = $("#bk-kode");
+    ta.value = kode;
+    try {
+      await navigator.clipboard.writeText(kode);
+      info.textContent = "✔ Kode tersalin.";
+    } catch {
+      ta.classList.remove("hidden");
+      ta.select();
+      info.textContent = "Salin semua teks di kotak ini:";
+    }
+  } catch (e) {
+    info.textContent = "✘ " + e.message;
+  }
+});
+$("#bk-sambungkan").addEventListener("click", async (ev) => {
+  const log = $("#bk-sambung-log");
+  ev.target.disabled = true;
+  showLog(log, "Memeriksa sambungan…");
+  try {
+    await api("/api/bukti/sambung", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: $("#bk-url").value }),
+    });
+    log.classList.add("hidden");
+    await bkBuka();
+  } catch (e) {
+    showLog(log, "✘ " + e.message, true);
+  } finally {
+    ev.target.disabled = false;
+  }
+});
+
+// ----- Upload Bukti EDC -----
+let BE_URUT = 0;
+async function beMuat(tahun, bulan) {
+  const urut = ++BE_URUT;
+  try {
+    const d = await api("/api/bukti/edc" + (tahun ? `?tahun=${tahun}&bulan=${bulan}` : ""));
+    if (urut !== BE_URUT) return; // sudah ada pilihan folder yang lebih baru
+    BE = d;
+    $("#be-tahun").innerHTML = d.daftarTahun.map((t) => `<option ${t === d.tahun ? "selected" : ""}>${t}</option>`).join("");
+    $("#be-bulan").innerHTML = d.daftarBulan
+      .map((b) => `<option value="${b.n}" ${b.n === d.bulan ? "selected" : ""}>${b.nama}${b.ada ? "" : " (dibuat saat upload)"}</option>`)
+      .join("");
+    $("#be-judul").textContent = `Isi folder ${d.folder.bulan} ${d.tahun} (${d.files.length} file)`;
+    bkIsi($("#be-isi"), d.files);
+    beGambar();
+    bkTerhubung(d.terhubung);
+  } catch (e) {
+    if (urut !== BE_URUT) return;
+    // Daftar tidak pasti → jangan biarkan upload memakai folder yang lama.
+    BE = null;
+    beTombol();
+    $("#be-isi").innerHTML = `<p class="error">✘ ${escapeHtml(e.message)}</p>`;
+  }
+}
+["#be-tahun", "#be-bulan"].forEach((s) =>
+  $(s).addEventListener("change", () => {
+    BE = null;
+    beTombol();
+    beMuat($("#be-tahun").value, $("#be-bulan").value);
+  })
+);
+
+$("#be-files").addEventListener("change", (ev) => {
+  const lama = BE_PILIH;
+  BE_PILIH = bkSaring(ev.target, $("#be-log")).map(
+    (file) => lama.find((p) => p.file === file) || { file, url: URL.createObjectURL(file), tanggal: BE ? BE.hariIni : "" }
+  );
+  lama.filter((p) => !BE_PILIH.includes(p)).forEach((p) => URL.revokeObjectURL(p.url));
+  beGambar();
+});
+initDropzone($("#be-dz"), $("#be-files"), $("#be-count"));
+
+const beSama = (p) => (BE && p.tanggal ? BE.files.filter((f) => f.hari === Number(p.tanggal.slice(8))) : []);
+const beBedaFolder = (p) => !!BE && !!p.tanggal && p.tanggal.slice(0, 7) !== `${BE.tahun}-${String(BE.bulan).padStart(2, "0")}`;
+const beNama = (p) => {
+  const [t, b, h] = p.tanggal.split("-").map(Number);
+  const nama = BE.daftarBulan[b - 1].nama;
+  return `${h} ${nama[0]}${nama.slice(1).toLowerCase()} ${t}`;
+};
+
+function beGambar() {
+  const el = $("#be-daftar");
+  if (!BE) return beTombol();
+  el.innerHTML = BE_PILIH.map((p, i) => {
+    const sama = beSama(p);
+    return `<div class="bk-baris"><img src="${p.url}" alt="Pratinjau ${escapeHtml(p.file.name)}" data-i="${i}" />
+      <div><label>Bukti tanggal <input type="date" data-i="${i}" max="${BE.hariIni}" value="${p.tanggal}" /></label>
+      ${p.tanggal ? `<div class="hint">Disimpan sebagai <b>${beNama(p)}</b></div>` : ""}
+      ${sama.length ? `<div class="bk-awas">Mengganti ${escapeHtml(sama.map((f) => f.nama).join(", "))}</div>` : ""}
+      ${beBedaFolder(p) ? `<div class="bk-awas">Tanggal ini tidak sesuai folder ${BE.folder.bulan} ${BE.tahun}.
+        <button type="button" class="btn-ghost" data-pindah="${i}">Pindah ke folder ${beNama(p).replace(/^\d+ /, "")}</button></div>` : ""}
+      </div></div>`;
+  }).join("");
+  el.querySelectorAll("img").forEach((x) => x.addEventListener("click", () => openImageModal(BE_PILIH[x.dataset.i].file)));
+  el.querySelectorAll("input").forEach((x) => x.addEventListener("change", () => {
+    BE_PILIH[x.dataset.i].tanggal = x.value;
+    beGambar();
+  }));
+  el.querySelectorAll("[data-pindah]").forEach((x) => x.addEventListener("click", () => {
+    const [t, b] = BE_PILIH[x.dataset.pindah].tanggal.split("-").map(Number);
+    beMuat(t, b);
+  }));
+  beTombol();
+}
+
+function beTombol() {
+  const b = $("#be-upload");
+  b.disabled = BK_SIBUK || !BE || !BE.terhubung || !BE_PILIH.length || BE_PILIH.some((p) => !p.tanggal);
+  b.textContent = BE_PILIH.length > 1 ? `📤 Upload ${BE_PILIH.length} gambar` : "📤 Upload";
+}
+
+$("#be-upload").addEventListener("click", async () => {
+  const log = $("#be-log");
+  const { tahun, bulan, folder } = BE;
+  const hari = BE_PILIH.map((p) => p.tanggal.slice(8));
+  if (new Set(hari).size < hari.length) return showLog(log, "✘ Ada dua gambar dengan tanggal yang sama. Satu tanggal hanya untuk satu gambar.", true);
+  const beda = BE_PILIH.filter(beBedaFolder);
+  const ganti = BE_PILIH.flatMap(beSama);
+  const tanya = [
+    beda.length && `${beda.map(beNama).join(", ")} akan disimpan di folder ${folder.bulan} ${tahun}, padahal bulannya berbeda. Robot settlement membaca bulan dari nama folder.`,
+    ganti.length && `File lama ini akan diganti (dipindah ke Sampah Google Drive): ${ganti.map((f) => f.nama).join(", ")}.`,
+  ].filter(Boolean);
+  if (tanya.length && !window.confirm(tanya.join("\n\n") + "\n\nLanjutkan?")) return;
+  BK_SIBUK = true;
+  ["#be-tahun", "#be-bulan", "#be-files"].forEach((s) => ($(s).disabled = true));
+  $$("#be-daftar input, #be-daftar button").forEach((x) => (x.disabled = true));
+  beTombol();
+  const beres = [];
+  const pesan = [];
+  let gagal = "";
+  for (const p of [...BE_PILIH]) {
+    showLog(log, `Mengunggah ${beres.length + 1} dari ${BE_PILIH.length}…`);
+    try {
+      const fd = new FormData();
+      Object.entries({ tahun, bulan, tanggal: p.tanggal, ganti: beSama(p).map((f) => f.id).join(",") }).forEach(([k, v]) => fd.append(k, v));
+      fd.append("file", p.file);
+      const r = await api("/api/bukti/edc", { method: "POST", body: fd });
+      beres.push(p.file);
+      pesan.push(`✔ ${r.nama} tersimpan di ${r.folder}${r.diganti ? " (menggantikan file lama)" : ""}`);
+      if (r.gagal && r.gagal.length) pesan.push(`⚠ File lama tidak bisa dibuang: ${r.gagal.join(", ")}`);
+    } catch (e) {
+      gagal = `✘ ${beNama(p)}: ${e.message}`;
+      break;
+    }
+  }
+  BK_SIBUK = false;
+  ["#be-tahun", "#be-bulan", "#be-files"].forEach((s) => ($(s).disabled = false));
+  bkSisakan($("#be-files"), beres);
+  await beMuat(tahun, bulan);
+  showLog(log, [...pesan, gagal].filter(Boolean).join("\n"), !!gagal);
+});
+
+/** Buang berkas yang sudah terunggah dari pilihan; yang gagal tetap ada untuk dicoba lagi. */
+function bkSisakan(input, beres) {
+  const dt = new DataTransfer();
+  Array.from(input.files).filter((f) => !beres.includes(f)).forEach((f) => dt.items.add(f));
+  input.files = dt.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+// ----- Upload Bukti Kas Bank -----
+async function bbMuat() {
+  try {
+    BB = await api("/api/bukti/bank");
+    const n = BB.files.length;
+    const lama = BB.files.filter((f) => !f.hariIni).length;
+    $("#bb-judul").textContent = `Isi folder (${n} file)`;
+    $("#bb-status").textContent = !n ? "" : lama ? `⚠ ${lama} file bukan unggahan hari ini. Kosongkan folder sebelum mengunggah yang baru.`
+      : n === 4 ? "✔ 4 gambar hari ini, siap dipakai robot Input Kas." : `⚠ ${n > 4 ? "Ada" : "Baru ada"} ${n} gambar hari ini, robot butuh tepat 4.`;
+    bkIsi($("#bb-isi"), BB.files);
+    bkTerhubung(BB.terhubung);
+  } catch (e) {
+    BB = null;
+    bbTombol();
+    $("#bb-isi").innerHTML = `<p class="error">✘ ${escapeHtml(e.message)}</p>`;
+  }
+}
+function bbTombol() {
+  const siap = !BK_SIBUK && !!BB && BB.terhubung;
+  const n = $("#bb-files").files.length;
+  $("#bb-upload").disabled = !siap || !n;
+  $("#bb-upload").textContent = n > 1 ? `📤 Upload ${n} gambar` : "📤 Upload";
+  $("#bb-kosong").disabled = !siap || !BB.files.length;
+}
+$("#bb-files").addEventListener("change", (ev) => {
+  const ok = bkSaring(ev.target, $("#bb-log"));
+  if (ok.length < ev.target.files.length) {
+    const dt = new DataTransfer();
+    ok.forEach((f) => dt.items.add(f));
+    ev.target.files = dt.files;
+  }
+  bbTombol();
+});
+initDropzone($("#bb-dz"), $("#bb-files"), $("#bb-count"));
+
+$("#bb-upload").addEventListener("click", async () => {
+  const log = $("#bb-log");
+  const files = Array.from($("#bb-files").files);
+  BK_SIBUK = true;
+  $("#bb-files").disabled = true;
+  bbTombol();
+  const beres = [];
+  let gagal = "";
+  for (const f of files) {
+    showLog(log, `Mengunggah ${beres.length + 1} dari ${files.length}…`);
+    try {
+      const fd = new FormData();
+      fd.append("file", f);
+      await api("/api/bukti/bank", { method: "POST", body: fd });
+      beres.push(f);
+    } catch (e) {
+      gagal = `✘ ${f.name}: ${e.message}`;
+      break;
+    }
+  }
+  BK_SIBUK = false;
+  $("#bb-files").disabled = false;
+  bkSisakan($("#bb-files"), beres);
+  await bbMuat();
+  showLog(log, [beres.length && `✔ ${beres.length} gambar tersimpan di folder kas bank.`, gagal].filter(Boolean).join("\n"), !!gagal);
+});
+
+$("#bb-kosong").addEventListener("click", async () => {
+  const log = $("#bb-log");
+  const files = BB.files;
+  if (!window.confirm(`Kosongkan folder bukti kas bank? ${files.length} file dipindah ke Sampah Google Drive (masih bisa dipulihkan 30 hari):\n\n${files.map((f) => f.nama).join("\n")}`)) return;
+  BK_SIBUK = true;
+  bbTombol();
+  showLog(log, "Mengosongkan folder…");
+  let pesan = "";
+  let salah = false;
+  try {
+    const r = await api("/api/bukti/bank/kosongkan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: files.map((f) => f.id) }),
+    });
+    salah = r.gagal.length > 0;
+    pesan = `✔ ${r.dibuang} file dipindah ke Sampah Google Drive.` + (salah ? `\n✘ Tidak bisa dibuang: ${r.gagal.join(", ")}` : "");
+  } catch (e) {
+    salah = true;
+    pesan = "✘ " + e.message;
+  }
+  BK_SIBUK = false;
+  await bbMuat();
+  showLog(log, pesan, salah);
+});

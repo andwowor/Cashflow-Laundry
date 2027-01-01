@@ -39,6 +39,7 @@
       <button class="tab" data-tab="gajikasbon">Gaji &amp; Kasbon</button>
       <button class="tab" data-tab="deposit">Deposit Pelanggan</button>
       <button class="tab" data-tab="transaksi">Upload File</button>
+      <button class="tab" data-tab="bukti">Kelola Bukti EDC &amp; Kas Bank</button>
       <button class="tab" data-tab="pengaturan">Pengaturan</button>
       <button class="tab logout" id="btn-logout" title="Keluar">⎋ Keluar</button>
     </nav>
@@ -954,6 +955,85 @@
               Dipakai setiap kali upload transaksi harian dari dashboard ini.</p>
             <div id="th-kamus-list"><p class="hint">Memuat…</p></div>
           </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ TAB KELOLA BUKTI EDC & KAS BANK ============ -->
+    <section id="tab-bukti" class="panel">
+      <nav class="subtabs" aria-label="Sub menu Kelola Bukti EDC &amp; Kas Bank">
+        <button class="subtab active" data-sub="buktiedc">🧾 Upload Bukti EDC</button>
+        <button class="subtab" data-sub="buktibank">🏦 Upload Bukti Kas Bank</button>
+      </nav>
+
+      <div id="bk-sambung" class="card hidden">
+        <h2>Hubungkan ke Google Drive <small class="hint">cukup sekali</small></h2>
+        <p class="hint">Dashboard sudah bisa membaca kedua folder, tetapi belum bisa menyimpan atau mengosongkannya. Google
+          mengharuskan izin dari akun pemilik folder.</p>
+        <ol class="hint bk-langkah">
+          <li><button id="bk-salin" class="btn-ghost" type="button">📋 Salin kode</button> <span id="bk-salin-info"></span>
+            <textarea id="bk-kode" class="hidden" readonly rows="6" aria-label="Kode penghubung"></textarea></li>
+          <li>Buka <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> dengan akun
+            Google pemilik folder. Hapus semua isi kotak kode, tempel kode tadi, lalu tekan ikon 💾 <b>Simpan</b>.</li>
+          <li>Pilih fungsi <b>beriIzin</b> di bagian atas, tekan <b>Jalankan (Run)</b>, lalu <b>Tinjau izin (Review permissions)</b> dan
+            pilih akun Anda. Bila muncul "Google belum memverifikasi aplikasi ini", tekan <b>Lanjutan (Advanced)</b> →
+            <b>Buka … (tidak aman)</b> → <b>Izinkan (Allow)</b>. Peringatan itu muncul karena kodenya milik Anda sendiri.</li>
+          <li>Tekan <b>Terapkan (Deploy)</b> → <b>Deployment baru (New deployment)</b> → ikon ⚙ → <b>Aplikasi web (Web app)</b>. Isi
+            <b>Jalankan sebagai: Saya (Me)</b> dan <b>Yang memiliki akses: Siapa saja (Anyone)</b>, lalu <b>Terapkan (Deploy)</b>.</li>
+          <li>Salin <b>URL aplikasi web</b> (berakhiran /exec) dan tempel di sini:
+            <div class="upload-row">
+              <input type="text" id="bk-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" aria-label="URL aplikasi web" />
+              <button id="bk-sambungkan" class="btn-primary" type="button">Hubungkan</button>
+            </div></li>
+        </ol>
+        <div id="bk-sambung-log" class="result-log hidden"></div>
+      </div>
+
+      <!-- Sub menu: Upload Bukti EDC -->
+      <div id="sub-buktiedc" class="subpanel active">
+        <div class="card">
+          <h2>Upload Bukti EDC</h2>
+          <div class="bk-folder">
+            <label>Folder tahun <select id="be-tahun"></select></label>
+            <label>Folder bulan <select id="be-bulan"></select></label>
+          </div>
+          <div class="upload-row">
+            <div class="dropzone" id="be-dz">
+              <div class="dz-text">📎 <b>Tarik &amp; lepas</b>, <b>tempel (Ctrl/Cmd+V)</b>, atau pilih screenshot EDC:</div>
+              <input type="file" id="be-files" accept="image/png,image/jpeg,image/webp,image/gif" multiple />
+              <div class="dz-count" id="be-count"></div>
+            </div>
+          </div>
+          <div id="be-daftar" class="bk-daftar"></div>
+          <div class="actions"><button id="be-upload" class="btn-primary" type="button" disabled>📤 Upload</button></div>
+          <div id="be-log" class="result-log hidden"></div>
+        </div>
+        <div class="card">
+          <h3 id="be-judul">Isi folder</h3>
+          <div id="be-isi" class="bk-isi"><p class="hint">Memuat…</p></div>
+        </div>
+      </div>
+
+      <!-- Sub menu: Upload Bukti Kas Bank -->
+      <div id="sub-buktibank" class="subpanel">
+        <div class="card">
+          <h2>Upload Bukti Kas Bank</h2>
+          <p class="hint">Robot Input Kas membutuhkan tepat 4 gambar yang diunggah hari ini: BCA, BRI, BNI, dan Mandiri.</p>
+          <div class="upload-row">
+            <div class="dropzone" id="bb-dz">
+              <div class="dz-text">📎 <b>Tarik &amp; lepas</b>, <b>tempel (Ctrl/Cmd+V)</b>, atau pilih screenshot saldo bank:</div>
+              <input type="file" id="bb-files" accept="image/png,image/jpeg,image/webp,image/gif" multiple />
+              <div class="dz-count" id="bb-count"></div>
+            </div>
+          </div>
+          <div class="actions"><button id="bb-upload" class="btn-primary" type="button" disabled>📤 Upload</button></div>
+          <div id="bb-log" class="result-log hidden"></div>
+        </div>
+        <div class="card">
+          <h3 id="bb-judul">Isi folder</h3>
+          <p id="bb-status" class="hint"></p>
+          <div id="bb-isi" class="bk-isi"><p class="hint">Memuat…</p></div>
+          <div class="actions"><button id="bb-kosong" class="btn-ghost bk-hapus" type="button" disabled>🗑 Kosongkan folder</button></div>
         </div>
       </div>
     </section>

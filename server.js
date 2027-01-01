@@ -43,6 +43,7 @@ const loginlimit = require("./src/loginlimit");
 const modecek = require("./src/modecek");
 const kasdraf = require("./src/kasdraf");
 const agentharian = require("./src/agentharian");
+const buktidrive = require("./src/buktidrive");
 
 const app = express();
 app.set("trust proxy", 1); // hormati X-Forwarded-Proto di belakang proxy hosting (Render dsb.)
@@ -847,6 +848,34 @@ app.post("/api/tunnel/start", wrap(async (req, res) => {
 }));
 
 // ---------- Versi aplikasi & pembaruan mandiri ----------
+
+// ---------- Kelola Bukti EDC & Kas Bank (unggah ke Google Drive) ----------
+
+app.use("/api/bukti", (req, res, next) => {
+  if (req.method === "GET" || !(req.auth && req.auth.run)) return next();
+  res.status(403).json({ ok: false, error: "Robot tidak boleh mengubah folder bukti." });
+});
+const bukti = (fn) => async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await fn(req)) });
+  } catch (err) {
+    if (!err.status) console.error(err);
+    res.status(err.status || 500).json({ ok: false, error: err.message || String(err), code: err.code });
+  }
+};
+app.get("/api/bukti/edc", bukti((req) => buktidrive.edc(req.query.tahun, req.query.bulan)));
+app.get("/api/bukti/bank", bukti(() => buktidrive.bank()));
+app.post("/api/bukti/kode", bukti(() => ({ kode: buktidrive.kode() })));
+app.post("/api/bukti/sambung", bukti((req) => buktidrive.sambungkan((req.body || {}).url)));
+app.post("/api/bukti/edc", upload.single("file"), bukti((req) =>
+  buktidrive.unggahEdc(req.file, { ...req.body, ganti: String(req.body.ganti || "").split(",").filter(Boolean) })));
+app.post("/api/bukti/bank", upload.single("file"), bukti((req) => buktidrive.unggahBank(req.file)));
+app.post("/api/bukti/bank/kosongkan", bukti((req) => {
+  if (konfirmasi.sibuk() || agentharian.sibuk()) {
+    throw Object.assign(new Error("Robot sedang bekerja dan mungkin sedang membaca folder ini. Tunggu sampai selesai."), { status: 409 });
+  }
+  return buktidrive.kosongkanBank((req.body || {}).ids);
+}));
 
 // ?check=1 juga menanyakan ke GitHub apakah ada versi lebih baru (butuh jaringan).
 app.get("/api/app/version", wrap(async (req, res) => {

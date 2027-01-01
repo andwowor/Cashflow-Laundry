@@ -256,3 +256,11 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   Ringkasan > 1 hari tidak bisa disetujui. Update Harian sengaja tidak ikut. State: `data/agent_harian.json`; proses yang terputus restart
   ditandai gagal, tidak diteruskan. Pembaruan aplikasi ditolak selama robot bekerja. Draf kas yang lebih lama dari simpanan Input Kas
   pada tanggal yang sama tidak pernah ditulis (`digantikan` di `src/kasdraf.js`).
+- **Kelola Bukti EDC & Kas Bank** (permintaan Andre 1 Jan 2027; `src/buktidrive.js`, `/api/bukti/{edc,bank,bank/kosongkan,kode,sambung}`):
+  *Upload Bukti EDC* → folder tahun › bulan (bawaan bulan berjalan WITA; folder yang belum ada dibuat saat upload), nama file otomatis
+  `1 Januari 2027.<ext>`; satu tanggal satu file (hari dibaca dari angka di depan nama, jadi `1 Jan.PNG` gaya lama ikut terdeteksi; diganti
+  setelah disetujui). *Upload Bukti Kas Bank* → satu folder, tombol kosongkan. Folder sama dengan yang dibaca robot settlement & input kas.
+  Membaca = akun layanan (Pelihat). Menulis = Apps Script milik Andre (`src/buktidrive.gs`, web app "Execute as me"), karena akun layanan
+  tidak punya kuota My Drive dan tidak bisa membuang file milik Andre. URL + kunci di `data/bukti_drive.json` (rahasia, bukan repo). Mengubah
+  `buktidrive.gs` berarti Andre harus menempel & deploy ulang, jadi hindari. Buang = Sampah Drive, hanya ID yang tampil di layar; robot
+  tidak boleh menulis ke sini dan pengosongan ditolak selama robot bekerja.

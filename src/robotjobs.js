@@ -184,6 +184,8 @@ ${mode}
 - Pertanyaan anomali yang menurut skill ditanyakan "di laporan akhir": cukup tuliskan di \`laporan_akhir\`.
   Gunakan \`tanya_andre\` untuk izin batch dan untuk keputusan yang menurut skill harus ditunggu sebelum lanjut.
 - Ragu = lewati, catat, laporkan. Jangan mengarang data.
+- Nama file mutasi EDC di Drive bisa bergaya "1 Jan.PNG" atau "1 Januari 2027.png" (diunggah lewat dashboard). Keduanya sah:
+  ambil angka hari di depan, bulannya dari folder.
 
 ${job.fileHariIni ? `- SEBELUM mengerjakan apa pun, panggil \`daftar_drive\` untuk folder screenshot m-banking dan baca \`tanggal_unggah\`
   serta \`terkini\` tiap file (dihitung server; ini menggantikan pemeriksaan createdTime di skill). Bagian 1 hanya jalan bila
