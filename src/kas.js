@@ -102,7 +102,7 @@ async function submit(jenis, items, opts = {}) {
   }
 
   await batchWrite(spreadsheetId, data);
-  cfg.recordUpload(jenis);
+  cfg.recordUpload(jenis, tanggal); // draf bisa disimpan besoknya: tanggal datanya ikut dicatat
   return { ok: true, jenis, tanggal, written, lastUpload: cfg.getUpload(jenis) };
 }
 

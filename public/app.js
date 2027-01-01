@@ -1990,8 +1990,8 @@ const AG_STATUS = {
 const AG_IKON = { SIAP: "🟢", BERHASIL: "✅", DILEWATI: "⏭", GAGAL: "✘", INFO: "ℹ" };
 
 function agLangkah(l, fase) {
-  const [kelas, label] = AG_STATUS[l.status] || ["", l.status];
-  const pilih = fase === "siap" && l.status === "siap";
+  const [kelas, label] = l.job === "update_harian" && l.status === "siap" ? ["siap", "otomatis di akhir"] : AG_STATUS[l.status] || ["", l.status];
+  const pilih = fase === "siap" && l.status === "siap" && l.job !== "update_harian"; // penutup selalu ikut
   const utama = l.rincian.filter((b) => b.status !== "DILEWATI" && b.status !== "INFO");
   const lain = l.rincian.filter((b) => !utama.includes(b));
   const li = (b) => `<li>${AG_IKON[b.status] || ""} <b>${escapeHtml(b.judul)}</b>${b.ket ? `<span>${escapeHtml(b.ket)}</span>` : ""}</li>`;
@@ -2020,6 +2020,7 @@ function agRender() {
     : d.kedaluwarsa ? `Ringkasan tanggal ${d.tanggalLabel} sudah lebih dari satu hari dan tidak bisa disetujui lagi.`
     : siap ? `Hasil cek tanggal ${d.tanggalLabel} (${d.selesai}${d.oleh === "jadwal" ? ", otomatis" : ""}). Belum ada yang diubah.`
     : `Hasil cek tanggal ${d.tanggalLabel} (${d.selesai}): tidak ada yang bisa disetujui.`;
+  const ulangi = d && d.fase === "selesai" && !AG.aktif && !AG.cekSaja && d.langkah.some((l) => l.job === "update_harian" && l.status === "gagal");
   const kasBerubah = siap && d.langkah.some((l) => l.job === "input_kas" && l.status === "siap");
   // Rincian yang dibuka dan centang yang dilepas tidak boleh hilang saat halaman menyegarkan diri.
   const kunci = JSON.stringify(AG);
@@ -2029,12 +2030,12 @@ function agRender() {
     ${d ? `<p class="ag-ket">${AG.aktif ? '<span class="kf-spin"></span> ' : ""}${escapeHtml(judul)}</p>` : ""}
     ${d && !d.kedaluwarsa ? d.langkah.map((l) => agLangkah(l, d.fase)).join("") : ""}
     ${kasBerubah ? '<p class="hint">Bila disetujui sebelum tengah malam, kas aplikasi dibaca ulang setelah biaya masuk, jadi angkanya bisa berbeda dari yang tampil di sini.</p>' : ""}
-    ${d && d.fase === "selesai" ? '<p class="hint">Update Harian tidak dijalankan agent. Tombolnya ada di kartu draf kas, menu Input Kas.</p>' : ""}
     ${siap && AG.cekSaja ? '<p class="hint">Server ini mode cek saja, jadi ringkasan tidak bisa disetujui.</p>' : ""}
     <div class="actions">
       ${siap && !AG.cekSaja ? `<button class="btn-primary ag-setujui" data-id="${escapeHtml(d.id)}">✔ Setujui dan tulis</button>` : ""}
+      ${ulangi ? `<button class="btn-primary ag-ulangi" data-id="${escapeHtml(d.id)}">▶ Ulangi Update Harian</button>` : ""}
       ${AG.aktif ? `<button class="btn-ghost kf-stop ag-stop"${AG.menghentikan ? " disabled" : ""}>${AG.menghentikan ? "Menghentikan…" : "■ Hentikan"}</button>`
-        : `<button class="${siap ? "btn-ghost" : "btn-primary"} ag-cek">🔍 ${d ? "Cek ulang semua" : "Cek semua"}</button>`}
+        : `<button class="${siap || ulangi ? "btn-ghost" : "btn-primary"} ag-cek">🔍 ${d ? "Cek ulang semua" : "Cek semua"}</button>`}
     </div>
     <p class="hint">Cek tidak mengubah data. Kalau hari ini belum ada cek dan Input Kas belum tersimpan, agent mengecek sendiri pukul ${escapeHtml(AG.jamCadangan)} WITA.</p>
     <div class="result-log ag-galat hidden"></div>`;
@@ -2047,7 +2048,7 @@ async function agPoll() {
     AG = await api("/api/agent/status");
     agRender();
     if (AG.aktif && !(KF && KF.active)) kfPoll();
-    if (dulu && !AG.aktif) { loadStatus(); loadKasDraf(); }
+    if (dulu && !AG.aktif) { loadStatus(); loadKasDraf(); loadDashboard(); }
   } catch { /* dicoba lagi di bawah */ }
   AG_TIMER = setTimeout(agPoll, AG && AG.aktif && !document.hidden ? 3000 : 60000);
 }
@@ -2062,8 +2063,11 @@ $("#agent-harian").addEventListener("click", async (e) => {
     url = "cek"; body = {}; tanya = "Cek semua robot sekarang?\n\nTidak ada data yang diubah. Ringkasannya muncul di sini untuk kamu setujui.";
   } else if (b.classList.contains("ag-setujui")) {
     const nama = AG.data.langkah.filter((l) => pilih.includes(l.job)).map((l) => "• " + l.judul).join("\n");
-    if (!nama) return showLog(el.querySelector(".ag-galat"), "Belum ada bagian yang dicentang.", true);
-    url = "setujui"; body = { id: b.dataset.id, pilih }; tanya = `Setujui dan tulis sekarang?\n\n${nama}\n\nPersetujuan di Smartlink tidak bisa dibatalkan.`;
+    const akhir = AG.data.langkah.some((l) => l.job === "update_harian" && l.status === "siap");
+    if (!nama && !akhir) return showLog(el.querySelector(".ag-galat"), "Belum ada bagian yang dicentang.", true);
+    url = "setujui"; body = { id: b.dataset.id, pilih }; tanya = `Setujui dan tulis sekarang?\n\n${nama ? nama + "\n" : ""}• Update Harian (paling akhir, deposit kedua outlet: Belum)${nama ? "\n\nPersetujuan di Smartlink tidak bisa dibatalkan." : ""}`;
+  } else if (b.classList.contains("ag-ulangi")) {
+    url = "ulangi-update"; body = { id: b.dataset.id }; tanya = `Jalankan Update Harian tanggal ${AG.data.tanggalLabel} sekarang?\n\nDeposit kedua outlet dijawab “Belum”.`;
   } else if (b.classList.contains("ag-stop")) {
     url = "stop"; body = {}; tanya = "Hentikan agent? Yang sudah dikerjakan tetap tercatat.";
   } else return;

@@ -776,6 +776,7 @@ const agentErr = (fn) => (req, res) => {
 app.get("/api/agent/status", agentErr(() => agentharian.status()));
 app.post("/api/agent/cek", agentErr(() => agentharian.mulaiCek("tombol")));
 app.post("/api/agent/setujui", agentErr((b) => agentharian.setujui({ id: b.id, pilih: b.pilih })));
+app.post("/api/agent/ulangi-update", agentErr((b) => agentharian.ulangiUpdate({ id: b.id })));
 app.post("/api/agent/stop", agentErr(() => agentharian.stop()));
 
 // Gambar Drive untuk tab "penampil gambar" robot (hanya file gambar).

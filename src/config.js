@@ -144,15 +144,15 @@ function getLastSync() {
 }
 
 /** Catat waktu upload terakhir untuk satu bagian (key) di tab Input Kas. */
-function recordUpload(key) {
+function recordUpload(key, tanggal) {
   if (!key) return;
   const c = getStoredConfig();
   c.uploads = c.uploads || {};
-  c.uploads[String(key)] = { iso: new Date().toISOString() };
+  c.uploads[String(key)] = { iso: new Date().toISOString(), ...(tanggal ? { tanggal } : {}) };
   saveStoredConfig(c);
 }
 
-/** Map { key: { iso, display, today } } waktu upload terakhir tiap bagian. */
+/** Map { key: { iso, display, today, tanggalKerja } } waktu upload terakhir tiap bagian; tanggalKerja = tanggal datanya (dd/mm/yyyy). */
 function getUploads() {
   const c = getStoredConfig();
   const u = c.uploads || {};
@@ -164,7 +164,7 @@ function getUploads() {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) continue;
     const dt = formatBusinessDateTime(d); // "dd/mm/yyyy HH:MM"
-    out[k] = { iso, display: `${dt} ${tzLabel()}`, today: dt.split(" ")[0] === today };
+    out[k] = { iso, display: `${dt} ${tzLabel()}`, today: dt.split(" ")[0] === today, tanggalKerja: u[k].tanggal || dt.split(" ")[0] };
   }
   return out;
 }

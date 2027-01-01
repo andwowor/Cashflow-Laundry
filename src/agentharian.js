@@ -19,7 +19,11 @@ const JUDUL = {
   settlement: "Settlement QRIS",
   setoran: "Konfirmasi Setoran Owner",
   input_setoran: "Input Setoran Owner",
+  update_harian: "Update Harian",
 };
+// Penutup wajib (Andre, 1 Jan 2027): tombol UPDATE di Beranda, deposit kedua outlet selalu dijawab "Belum".
+const AKHIR = "update_harian";
+const DEPOSIT_BELUM = { depositMaumbi: false, depositPerkamil: false };
 // Kas dicek paling awal supaya tetap terbaca sebelum tengah malam (cek tidak mengubah apa pun, jadi urutannya bebas).
 const URUTAN_CEK = ["input_kas", "biaya", "input_biaya", "settlement", "setoran", "input_setoran"];
 // Penulisan: biaya → QRIS & kas → setoran owner (urutan yang dipilih Andre).
@@ -136,6 +140,7 @@ async function cek(s) {
     }
     simpan(s);
   }
+  siapkanAkhir(s);
 }
 
 const BANK = kasdraf.JENIS.bank.judul;
@@ -207,6 +212,42 @@ async function tulis(s) {
     }
     simpan(s);
   }
+  await updateHarian(s);
+}
+
+/** Setelah cek: Update Harian ikut ditawarkan bila kas tanggal itu sudah atau akan tersimpan. */
+function siapkanAkhir(s) {
+  const kas = s.langkah.input_kas;
+  const belum = kas.status === "siap" ? [] : kasdraf.belumTersimpan(s.tanggal);
+  s.langkah[AKHIR] = belum.length
+    ? { status: "gagal", pesan: `Belum bisa dijalankan: Input Kas belum tersimpan lengkap (${belum.join(", ")}).`, ringkasan: "", rincian: [] }
+    : { status: "siap", pesan: "Selalu dijalankan paling akhir. Deposit Maumbi dan Perkamil dijawab “Belum”.", ringkasan: "", rincian: [] };
+}
+
+const rp = (n) => `Rp${Number(n || 0).toLocaleString("id-ID")}`;
+async function updateHarian(s) {
+  const l = s.langkah[AKHIR];
+  if (!l || l.status !== "antre") return;
+  if (batal) return Object.assign(l, { status: "gagal", pesan: `Belum dijalankan: ${batal}.` });
+  Object.assign(l, { status: "berjalan", pesan: "", ringkasan: "", rincian: [] });
+  simpan(s);
+  try {
+    const r = await kasdraf.updateHarian(s.tanggal, DEPOSIT_BELUM);
+    l.waktu = waktu();
+    l.ringkasan = r.steps.join("\n");
+    const nol = [["Maumbi", r.maumbi, r.kasAplikasiPlusDeposit.MAUMBI], ["Perkamil", r.perkamil, r.kasAplikasiPlusDeposit.PERKAMIL]];
+    l.rincian = nol.map(([outlet, lapor, aplikasi]) =>
+      // Laporan outlet yang belum diisi terbaca 0, sama seperti bila tombolnya ditekan sendiri.
+      lapor === 0 && aplikasi
+        ? { status: "GAGAL", judul: `Kas tunai ${outlet} tercatat Rp0`, ket: `Laporan kas outlet tanggal ${r.tanggal} kosong atau 0, padahal kas di aplikasi ${rp(aplikasi)}. Isi laporannya, lalu tekan “Ulangi Update Harian”.` }
+        : { status: "BERHASIL", judul: `Kas tunai ${outlet}`, ket: `${rp(lapor)}, tercatat tanggal ${r.tanggal}` });
+    for (const x of r.steps) if (x.startsWith("⚠")) l.rincian.push({ status: "GAGAL", judul: "Sebagian tidak tertulis", ket: x.slice(1).trim() });
+    l.rincian.push({ status: "INFO", judul: "Deposit", ket: "Maumbi: belum disetor, Perkamil: belum disetor" });
+    const masalah = l.rincian.some((b) => b.status === "GAGAL");
+    Object.assign(l, { status: masalah ? "gagal" : "selesai", pesan: masalah ? "Update Harian sudah jalan, tetapi ada yang perlu dilihat." : "" });
+  } catch (e) {
+    Object.assign(l, { status: "gagal", pesan: `Update Harian belum jalan: ${e.message}` });
+  }
 }
 
 function jalankan(s, kerja, faseAkhir) {
@@ -251,15 +292,29 @@ function setujui({ id, pilih } = {}) {
   if (!s || s.id !== id || s.fase !== "siap") throw galat("Ringkasan ini sudah tidak berlaku. Muat ulang halaman.");
   if (s.tanggal < cfg.isoGeser(cfg.todayIso(), -1)) throw galat("Ringkasan ini sudah lebih dari satu hari. Tekan “Cek semua” lagi supaya datanya terbaru.");
   const dipilih = URUTAN_TULIS.filter((j) => Array.isArray(pilih) && pilih.includes(j) && s.langkah[j] && s.langkah[j].status === "siap");
-  if (!dipilih.length) throw galat("Belum ada bagian yang dipilih.", 400);
+  const akhirSiap = !!s.langkah[AKHIR] && s.langkah[AKHIR].status === "siap";
+  if (!dipilih.length && !akhirSiap) throw galat("Belum ada bagian yang dipilih.", 400);
   for (const [job, l] of Object.entries(s.langkah)) {
     if (dipilih.includes(job)) l.status = "antre";
     else if (l.status === "siap") Object.assign(l, { status: "tidak_dipilih", pesan: "Tidak kamu pilih, jadi tidak dikerjakan." });
   }
+  s.langkah[AKHIR] = { status: "antre", pesan: "", ringkasan: "", rincian: [] };
   s.fase = "tulis";
   s.disetujui = waktu();
   s.selesai = null;
   return jalankan(s, tulis, "selesai");
+}
+
+/** Mengulang hanya langkah penutup, mis. setelah laporan kas outlet diisi. */
+function ulangiUpdate({ id } = {}) {
+  if (berjalan) throw galat("Agent sedang bekerja.");
+  if (modecek.aktif()) throw galat("Server ini masih mode CEK SAJA, jadi tidak ada data yang ditulis.", 403);
+  const s = muat();
+  const l = s && s.langkah[AKHIR];
+  if (!s || s.id !== id || s.fase !== "selesai" || !l || l.status !== "gagal") throw galat("Hasil ini sudah tidak berlaku. Muat ulang halaman.");
+  l.status = "antre";
+  s.fase = "tulis";
+  return jalankan(s, updateHarian, "selesai");
 }
 
 function stop() {
@@ -281,7 +336,7 @@ function status() {
       ...s,
       tanggalLabel: cfg.isoToSheetDate(s.tanggal),
       kedaluwarsa: s.fase === "siap" && s.tanggal < cfg.isoGeser(cfg.todayIso(), -1),
-      langkah: (s.fase === "cek" || s.fase === "siap" ? URUTAN_CEK : URUTAN_TULIS).map((job) => ({ job, judul: JUDUL[job], ...s.langkah[job] })),
+      langkah: [...(s.fase === "cek" || s.fase === "siap" ? URUTAN_CEK : URUTAN_TULIS), AKHIR].filter((job) => s.langkah[job]).map((job) => ({ job, judul: JUDUL[job], ...s.langkah[job] })),
     },
   };
 }
@@ -289,7 +344,7 @@ function status() {
 /** Keempat bagian Input Kas sudah disimpan hari ini (lewat menu, robot, maupun draf). */
 function kasTersimpan() {
   const u = cfg.getUploads();
-  return Object.keys(kasdraf.JENIS).every((j) => u[j] && u[j].today);
+  return Object.keys(kasdraf.JENIS).every((j) => u[j] && u[j].tanggalKerja === cfg.todaySheetDate());
 }
 
 /** Cadangan 23.30: hanya bila hari ini belum ada cek dari agent dan Input Kas belum tersimpan (Andre, 1 Jan 2027). */
@@ -313,4 +368,4 @@ function pasangJadwal() {
   }, 30 * 1000).unref();
 }
 
-module.exports = { mulaiCek, setujui, stop, status, pasangJadwal, sibuk: () => !!berjalan, _internals: { periksaJadwal, pulihkan } };
+module.exports = { mulaiCek, setujui, ulangiUpdate, stop, status, pasangJadwal, sibuk: () => !!berjalan, _internals: { periksaJadwal, pulihkan } };

@@ -4,7 +4,7 @@ const path = require("path");
 const cfg = require("./config");
 const kas = require("./kas");
 const sync = require("./sync");
-const { readRange } = require("./sheets");
+const { readRange, resolveCashflowSpreadsheetId } = require("./sheets");
 
 // Draf Input Kas: angka hasil "Cek saja" malam hari disimpan bersama TANGGAL KERJA dan
 // ID spreadsheet bulan itu, lalu baru ditulis setelah Andre menyetujui. Dengan begitu
@@ -75,7 +75,7 @@ function catat({ runId, tanggal, cashflowId }, jenis) {
 function digantikan(tanggal, jenis, b) {
   const u = cfg.getUpload(jenis);
   if (!b || b.disimpan || !u || !(u.iso > b.dicek)) return null;
-  return u.display.startsWith(cfg.isoToSheetDate(tanggal)) ? u.iso : null;
+  return u.tanggalKerja === cfg.isoToSheetDate(tanggal) ? u.iso : null;
 }
 
 /** Draf untuk ditampilkan, terbaru dulu. */
@@ -163,16 +163,36 @@ function simpan(tanggal) {
   });
 }
 
-/** "Update Harian" untuk tanggal draf: kolom REKAP dan tanggal sel mengikuti tanggal kerja. */
+/** Judul bagian kas yang belum tersimpan untuk tanggal itu, lewat jalur mana pun (menu, robot, atau draf). */
+function belumTersimpan(tanggal) {
+  const d = muat()[tanggal] || { bagian: {} };
+  return Object.keys(JENIS)
+    .filter((j) => {
+      const b = d.bagian[j];
+      if (b) return !(b.disimpan || digantikan(tanggal, j, b));
+      const u = cfg.getUpload(j);
+      return !(u && u.tanggalKerja === cfg.isoToSheetDate(tanggal));
+    })
+    .map((j) => JENIS[j].judul);
+}
+
+/** Spreadsheet CASHFLOW milik tanggal itu: dari draf, atau bulan berjalan bila bulannya sama. */
+async function cashflowTanggal(tanggal) {
+  const d = muat()[tanggal];
+  if (d && d.cashflowId) return d.cashflowId;
+  if (tanggal.slice(0, 7) !== cfg.todayIso().slice(0, 7)) throw galat("Spreadsheet CASHFLOW bulan tanggal itu tidak diketahui. Update Harian dibatalkan.", 409);
+  return (await resolveCashflowSpreadsheetId()).id;
+}
+
+/** "Update Harian" untuk satu tanggal kerja: kolom REKAP dan tanggal sel mengikuti tanggal itu, bukan hari ini. */
 function updateHarian(tanggal, opsi) {
   return sendiri(async () => {
-    const d = ambil(tanggal);
-    if (Object.keys(JENIS).some((j) => !d.bagian[j] || !(d.bagian[j].disimpan || digantikan(tanggal, j, d.bagian[j])))) {
-      throw galat("Simpan dulu keempat bagian draf kas tanggal ini.", 409);
-    }
+    const belum = belumTersimpan(tanggal);
+    if (belum.length) throw galat(`Input Kas tanggal ${cfg.isoToSheetDate(tanggal)} belum tersimpan lengkap (${belum.join(", ")}). Lengkapi dulu di menu Input Kas, lalu ulangi Update Harian.`, 409);
+    const cashflowId = await cashflowTanggal(tanggal);
     // Sel hanya memuat angka terakhir: bila sudah diganti tanggal lain, jangan disalin ke kolom tanggal ini.
     for (const jenis of Object.keys(JENIS)) {
-      if ((await tanggalTujuan(jenis, d.cashflowId)).some((t) => t !== tanggal)) {
+      if ((await tanggalTujuan(jenis, cashflowId)).some((t) => t !== tanggal)) {
         throw galat(`${JENIS[jenis].judul} di spreadsheet bukan lagi data tanggal ${cfg.isoToSheetDate(tanggal)}. Update Harian dibatalkan.`, 409);
       }
     }
@@ -180,13 +200,15 @@ function updateHarian(tanggal, opsi) {
       depositMaumbi: !!opsi.depositMaumbi,
       depositPerkamil: !!opsi.depositPerkamil,
       tanggal,
-      cashflowId: d.cashflowId,
+      cashflowId,
     });
     const draf = muat();
-    draf[tanggal].updateHarian = new Date().toISOString();
-    tulis(draf);
+    if (draf[tanggal]) {
+      draf[tanggal].updateHarian = new Date().toISOString();
+      tulis(draf);
+    }
     return r;
   });
 }
 
-module.exports = { JENIS, ingatAnalisis, catat, daftar, simpan, updateHarian };
+module.exports = { JENIS, ingatAnalisis, catat, daftar, simpan, updateHarian, belumTersimpan };
