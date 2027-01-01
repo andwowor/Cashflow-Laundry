@@ -5,6 +5,8 @@ const cfg = require("./config");
 const modecek = require("./modecek");
 const konfirmasi = require("./konfirmasi");
 const kasdraf = require("./kasdraf");
+const monbiaya = require("./monbiaya");
+const moninput = require("./moninput");
 
 // Agent harian (pilihan Andre, 30 Des 2026): satu tombol mengecek keenam robot tanpa mengubah data; tanpa kabar
 // dari Andre, cek itu berjalan sendiri pukul 23.30 WITA. Data baru ditulis setelah Andre menyetujui ringkasannya.
@@ -110,6 +112,42 @@ function isiHasil(l, run) {
   l.pesan = run.phase === "done" ? "" : GAGAL[run.phase] || run.error || "Robot berhenti sebelum selesai.";
 }
 
+const kunci = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const KOSONG = {
+  biaya: "Dilewati: tidak ada biaya yang menunggu verifikasi di Monitoring Biaya.",
+  setoran: "Dilewati: tidak ada setoran owner yang menunggu verifikasi di Monitoring Biaya.",
+  input_biaya: "Dilewati: tidak ada biaya yang belum diinput di Lapor Smartlink.",
+  input_setoran: "Dilewati: tidak ada setoran owner yang belum diinput di Lapor Smartlink.",
+};
+
+/**
+ * Daftar robot ini di dashboard kosong → robotnya tidak perlu dibuka (Andre, 1 Jan 2027). Saringannya sama dengan
+ * skill masing-masing. Daftar yang gagal dibaca TIDAK dianggap kosong: robotnya tetap dijalankan.
+ */
+async function daftarKosong(job) {
+  if (!KOSONG[job]) return false;
+  try {
+    if (job === "biaya" || job === "setoran") {
+      const { rows } = await monbiaya.list({ receipts: false });
+      const tertunda = konfirmasi.pendingKode();
+      return !rows.some((r) => {
+        const setoran = kunci(r.cells[1]) === "setoranowner";
+        if (job === "setoran") return setoran && !r.verifikasi;
+        return !setoran && /^KAS TUNAI/i.test(r.cells[6].trim()) && (!r.verifikasi || tertunda.includes(r.kode));
+      });
+    }
+    const { rows } = await moninput.list();
+    return !rows.some((r) => {
+      if (r.status === "SUDAH INPUT") return false;
+      const subjek = kunci(r.cells[0]) === "setoranowner";
+      return job === "input_setoran" ? subjek : !subjek && kunci(r.cells[1]) !== "setoranowner";
+    });
+  } catch (e) {
+    console.error(`[Agent harian] daftar ${job} gagal dibaca, robot tetap dijalankan:`, e.message);
+    return false;
+  }
+}
+
 async function cek(s) {
   const sisa = URUTAN.filter((j) => s.langkah[j].status === "antre");
   while (sisa.length) {
@@ -124,6 +162,11 @@ async function cek(s) {
     l.status = "berjalan";
     simpan(s);
     try {
+      if (await daftarKosong(job)) {
+        Object.assign(l, { status: "kosong", dilewati: true, pesan: KOSONG[job], waktu: waktu() });
+        simpan(s);
+        continue;
+      }
       const run = await robot(s, job, { dryRun: true });
       if (!run) Object.assign(l, { status: "gagal", pesan: `Belum dicek: ${batal}.` });
       else if (run.lewatMalam) Object.assign(l, { status: "gagal", pesan: "Tidak dicek: sudah lewat tengah malam, angkanya bukan lagi angka tanggal kerja." });

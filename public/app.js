@@ -1990,7 +1990,7 @@ const AG_STATUS = {
 const AG_IKON = { SIAP: "🟢", BERHASIL: "✅", DILEWATI: "⏭", GAGAL: "✘", INFO: "ℹ" };
 
 function agLangkah(l, fase) {
-  const [kelas, label] = l.job === "update_harian" && l.status === "siap" ? ["siap", "otomatis di akhir"] : AG_STATUS[l.status] || ["", l.status];
+  const [kelas, label] = l.job === "update_harian" && l.status === "siap" ? ["siap", "otomatis di akhir"] : l.dilewati ? ["", "dilewati"] : AG_STATUS[l.status] || ["", l.status];
   const pilih = fase === "siap" && l.status === "siap" && l.job !== "update_harian"; // penutup selalu ikut
   const utama = l.rincian.filter((b) => b.status !== "DILEWATI" && b.status !== "INFO");
   const lain = l.rincian.filter((b) => !utama.includes(b));

@@ -250,7 +250,8 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   belum tersimpan hari itu (pilihan Andre 1 Jan 2027), server memulainya sendiri 23.30 WITA
   (`MATIKAN_AGENT=1` untuk uji). Tidak ada yang ditulis sebelum Andre menekan "Setujui dan tulis". Urutan (Andre, 1 Jan 2027; cek, tulis, dan
   tampilan): konfirmasi biaya → konfirmasi setoran → input biaya → input setoran → settlement → kas → Update Harian. Saat cek, kas didahulukan
-  mulai 23.40 agar saldonya terbaca sebelum tengah malam. Robot menerima `rencana` = butir berstatus SIAP dari cek; item di
+  mulai 23.40 agar saldonya terbaca sebelum tengah malam. Robot konfirmasi/input biaya & setoran dilewati bila daftarnya di dashboard kosong
+  (`daftarKosong`, Andre 1 Jan 2027; gagal dibaca = tetap dijalankan). Robot menerima `rencana` = butir berstatus SIAP dari cek; item di
   luar itu dilewati (konfirmasi biaya: ditahan server per KODE TRANSAKSI; robot lain: lewat prompt) dan `tanya_andre` dijawab otomatis.
   Kas ditulis dari draf bertanggal kerja: dibaca ulang setelah biaya/setoran masuk bila masih hari yang sama (saldo m-banking harus tetap sama
   dengan yang disetujui), lewat tengah malam memakai angka hasil cek. Cek sebelum 15.00 = susulan hari kemarin; kas tidak dibaca ulang.

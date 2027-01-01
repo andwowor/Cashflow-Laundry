@@ -1305,5 +1305,6 @@ module.exports = {
   loginAksi,
   screen: () => browser.lastShot(),
   // untuk uji
+  pendingKode: () => loadPending().map((i) => String(i.kode)),
   _internals: { matchDashboard, cocokkan, catat, executeTools, buildReport, buildText, kickoffText, customTools, loadPending },
 };
