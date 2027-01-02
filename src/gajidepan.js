@@ -465,7 +465,7 @@ async function load() {
     readRange(id, "'KONTROL KAS'!A1:B30", "UNFORMATTED_VALUE"),
     adaKeb ? readRange(id, "'KEBUTUHAN AWAL BULAN DEPAN'!A1:C60", "UNFORMATTED_VALUE") : Promise.resolve([]),
   ]);
-  const pegawai = gaji.susunPegawai(gbd.nilai, gbd.tampil);
+  const pegawai = gaji.susunPegawai(gbd.nilai, gbd.tampil, gaji.bankKustomSheet(gbd.rumus, true));
   const judul = gbd.nilai[0] || [];
   const ixEdit = {};
   for (const k of Object.keys(EDITABLE)) ixEdit[k] = kolomIndex(judul, EDITABLE[k]);

@@ -40,6 +40,43 @@ function sumberBank(bank, kustom) {
   return SUMBER_BANK[k] || ((kustom || bankKustom())[k] || {}).sumber || null;
 }
 
+/**
+ * Rekening sumber bank tambahan menurut tabel TOTAL TRANSFER PER REKENING di bawah tabel pegawai: bank yang dijumlah di
+ * baris BCA (…+SUMIF(<bank>;"DANA";<THP>)) dibayar dari BCA. Mengubah sumber cukup memindahkan suku itu ke baris lain.
+ * Hanya bank tambahan yang terdaftar (config bankGaji); bank di dua baris sekaligus diabaikan. rumus = sheet mode FORMULA.
+ */
+function sumberDariTabel(rumus, kustom) {
+  const BARIS = { BRI: "BRI", BNI: "BNI", BCA: "BCA", MANDIRI: "MANDIRI", CASH: "TUNAI", "KAS TUNAI": "TUNAI", TUNAI: "TUNAI" };
+  const grid = rumus || [];
+  const mulai = grid.findIndex((r) => /^TOTAL TRANSFER/.test(norm((r || [])[0])));
+  const temuan = {};
+  for (let i = mulai + 1; mulai >= 0 && i < grid.length; i++) {
+    const sumber = BARIS[norm((grid[i] || [])[0])];
+    if (!sumber) continue;
+    for (const f of grid[i].slice(1)) {
+      if (!/^=/.test(teks(f))) continue;
+      for (const m of teks(f).matchAll(/SUMIF\([^;,()]+[;,]\s*"([^"]+)"/gi)) {
+        const k = norm(m[1]);
+        if (kustom[k]) (temuan[k] = temuan[k] || new Set()).add(sumber);
+      }
+    }
+  }
+  return Object.fromEntries(Object.entries(temuan).filter(([, s]) => s.size === 1).map(([k, s]) => [k, [...s][0]]));
+}
+/** bankKustom() dengan sumber mengikuti tabel sheet; simpan = pilihan di formulir Tambah pegawai ikut disesuaikan. */
+function bankKustomSheet(rumus, simpan) {
+  const kustom = bankKustom();
+  const hasil = {};
+  let beda = false;
+  const tabel = sumberDariTabel(rumus, kustom);
+  for (const [k, v] of Object.entries(kustom)) {
+    hasil[k] = { ...v, sumber: tabel[k] || v.sumber };
+    if (hasil[k].sumber !== v.sumber) beda = true;
+  }
+  if (beda && simpan) cfg.saveStoredConfig({ ...cfg.getStoredConfig(), bankGaji: hasil });
+  return hasil;
+}
+
 const KOLOM = [
   ["nama", "PEGAWAI"], ["bank", "GAJI BANK"], ["rekening", "AKUN BANK"],
   ["gajiPokok", "GAJI POKOK"], ["lembur", "LEMBUR"], ["uangMakan", "UANG MAKAN"], ["thr", "THR"], ["bonus", "BONUS"],
@@ -68,13 +105,13 @@ function httpError(status, message) {
 }
 
 /** Baca tabel pegawai dari GAJI BULAN INI. */
-function susunPegawai(nilai, tampil) {
+function susunPegawai(nilai, tampil, kustomSheet) {
   const judul = (nilai[0] || []).map(norm);
   const ix = {};
   KOLOM.forEach(([k, h]) => (ix[k] = judul.indexOf(h)));
   if (ix.nama < 0 || ix.thp < 0) throw httpError(500, 'Kolom "PEGAWAI"/"THP" tidak ditemukan di baris judul sheet GAJI BULAN INI.');
   const pegawai = [];
-  const kustom = bankKustom();
+  const kustom = kustomSheet || bankKustom();
   for (let i = 1; i < nilai.length; i++) {
     const r = nilai[i] || [];
     const nama = teks(r[ix.nama]);
@@ -195,14 +232,15 @@ async function load() {
     catatan.push(`Pengecekan pegawai baru dari bulan lalu gagal: ${e.message}`);
   }
   const adaKebutuhan = meta.sheets.includes("KEBUTUHAN AWAL BULAN");
-  const [gaji, gajiTampil, kontrol, kebutuhan] = await Promise.all([
+  const [gaji, gajiTampil, gajiRumus, kontrol, kebutuhan] = await Promise.all([
     readRange(id, "'GAJI BULAN INI'!A1:R60", "UNFORMATTED_VALUE"),
     readRange(id, "'GAJI BULAN INI'!A1:R60", "FORMATTED_VALUE"),
+    readRange(id, "'GAJI BULAN INI'!A1:R60", "FORMULA"),
     readRange(id, "'KONTROL KAS'!A1:B30", "UNFORMATTED_VALUE"),
     adaKebutuhan ? readRange(id, "'KEBUTUHAN AWAL BULAN'!A1:C60", "UNFORMATTED_VALUE") : Promise.resolve([]),
   ]);
 
-  const pegawai = susunPegawai(gaji, gajiTampil);
+  const pegawai = susunPegawai(gaji, gajiTampil, bankKustomSheet(gajiRumus));
 
   // Return investasi bulan ini (KEBUTUHAN AWAL BULAN › Return Investasi, MAUMBI + PERKAMIL).
   const ret = bacaReturnInvestasi(kebutuhan);
@@ -228,5 +266,5 @@ async function load() {
 
 module.exports = {
   load, susunPegawai, bacaReturnInvestasi, hitungStatusKas, ringkasPegawai, httpError, angka, norm, SALDO_MINIMUM,
-  bankKustom, sumberBank, SUMBER_BANK, SUMBER_LABEL,
+  bankKustom, bankKustomSheet, sumberBank, SUMBER_BANK, SUMBER_LABEL,
 };

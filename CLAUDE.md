@@ -180,6 +180,9 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   lalu (owner menyamakannya manual tiap bulan, mis. Nov 2026): sel yang masih SALINAN APA ADANYA (= GAJI BULAN INI bulan lalu)
   tetapi beda dengan GBD bulan lalu (pegawai baru bergaji 0, pegawai berhenti) disamakan sekali per spreadsheet per nama
   (config `gajiPokokSinkron`); isian yang sudah diubah owner tidak disentuh.
+  **Sumber bank tambahan** (Andre, 2 Jan 2027: gaji lewat Dana dibayar dari BCA, sebelumnya Mandiri): `gaji.bankKustomSheet` membaca
+  baris tempat `SUMIF(…;"<bank>";…)` berada di tabel TOTAL TRANSFER PER REKENING tiap sheet; itu mengalahkan config `bankGaji`, dan
+  membuka Gaji Bulan Depan menyamakan config-nya. Mengganti sumber = pindahkan suku SUMIF ke baris rekening lain di KEDUA sheet gaji.
   **Nonaktif**: hari kerja 1..tanggal berhenti tanpa Minggu × Rp50.000; selisih dengan gaji pokok DITAMBAHKAN ke POTONGAN
   KETIDAKHADIRAN. Aturan Andre 26 Nov 2026: masa kerja BELUM 1 tahun (TANGGAL KONTRAK AKTIF s/d tanggal berhenti; bila kosong
   user memilih di form) atau berhenti sebelum bulan spreadsheet → GAJI POKOK langsung 0, tanpa selisih. PEGAWAI
