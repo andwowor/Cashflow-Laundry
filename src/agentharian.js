@@ -190,7 +190,16 @@ async function cek(s) {
 }
 
 const BANK = kasdraf.JENIS.bank.judul;
-const angka = (kas, judul) => JSON.stringify(((kas || []).find((b) => b.judul === judul) || {}).isi || null);
+/** Saldo yang berubah antara dua bacaan; beda Rp1 (pembulatan sen di m-banking) dianggap sama, seperti aturan robot kas. */
+function saldoBeda(a, b, judul) {
+  const isi = (kas) => new Map((((kas || []).find((x) => x.judul === judul) || {}).isi || []).map((i) => [i.label, i.nominal]));
+  const lama = isi(a);
+  const baru = isi(b);
+  const tampil = (n) => (n === undefined ? "tidak terbaca" : rp(n));
+  return [...new Set([...lama.keys(), ...baru.keys()])]
+    .filter((k) => !(Math.abs(lama.get(k) - baru.get(k)) <= 1))
+    .map((k) => `${k} ${tampil(lama.get(k))} menjadi ${tampil(baru.get(k))}`);
+}
 
 async function tulisKas(s, l, dibaca) {
   // Biaya, setoran & settlement yang baru masuk mengubah kas aplikasi, jadi angkanya dibaca ulang selama masih hari kerjanya.
@@ -203,8 +212,9 @@ async function tulisKas(s, l, dibaca) {
       if (run.phase !== "done") {
         return Object.assign(l, { status: "gagal", pesan: `Kas gagal dibaca ulang setelah biaya dan setoran masuk, jadi belum disimpan. ${GAGAL[run.phase] || run.error || ""}`.trim() });
       }
-      if (angka(sebelum, BANK) !== angka(l.kas, BANK)) {
-        return Object.assign(l, { status: "gagal", pesan: "Saldo m-banking berbeda dari yang kamu setujui, jadi kas belum disimpan. Periksa di menu Input Kas." });
+      const beda = saldoBeda(sebelum, l.kas, BANK);
+      if (beda.length) {
+        return Object.assign(l, { status: "gagal", pesan: `Saldo m-banking berbeda dari yang kamu setujui (${beda.join("; ")}), jadi kas belum disimpan. Periksa di menu Input Kas.` });
       }
       const basi = l.kas.filter((b) => b.judul !== BANK && (sebelum || []).some((x) => x.judul === b.judul && x.dicek === b.dicek));
       if (basi.length) {
