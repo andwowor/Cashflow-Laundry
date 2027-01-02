@@ -232,7 +232,7 @@ app.post("/api/sync", wrap(async (req, res) => {
 
 // Total sisa saldo deposit per outlet (untuk dialog konfirmasi setor ke bank).
 app.get("/api/deposit/outlet-totals", wrap(async (req, res) => {
-  res.json({ ok: true, totals: await deposit.outletTotals() });
+  res.json({ ok: true, ...(await deposit.outletTotals()) });
 }));
 
 // ---------- Diagnostik baris blok bulan pada sheet REKAP ----------

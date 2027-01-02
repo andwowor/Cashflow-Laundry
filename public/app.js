@@ -320,15 +320,17 @@ async function openSetorModal() {
   list.innerHTML = `<p class="loading">Membaca sisa saldo deposit…</p>`;
   $("#setor-modal").classList.remove("hidden");
   let totals = { MAUMBI: 0, PERKAMIL: 0 };
+  let dana = {};
   try {
     const r = await api("/api/deposit/outlet-totals");
     totals = r.totals || totals;
+    dana = r.dana || dana;
   } catch (e) {
     /* tetap tampilkan pertanyaan walau total gagal dibaca */
   }
   const row = (key, label) => `
     <div class="setor-row">
-      <div><b>${label}</b><div class="hint">Sisa saldo deposit: ${fmtRp(totals[key] || 0)}</div></div>
+      <div><b>${label}</b><div class="hint">Sisa saldo deposit: ${fmtRp(totals[key] || 0)}</div>${depDanaTeks(dana[key]) ? `<div class="hint">Letak dana: ${depDanaTeks(dana[key])}</div>` : ""}</div>
       <div class="setor-opts">
         <label><input type="radio" name="setor-${key}" value="ya"> Sudah disetor</label>
         <label><input type="radio" name="setor-${key}" value="belum" checked> Belum</label>
@@ -3300,6 +3302,30 @@ $("#btn-db-preview").addEventListener("click", dbPreview);
 let DEP = null;
 let DEP_LOADED = false;
 
+const depNamaKas = (k) => k || "Kas belum dicatat";
+/** "MANDIRI Rp608.540, BCA Rp10.000" dari {kas: nominal}; "" bila tidak ada dana. */
+function depDanaTeks(dana) {
+  return Object.entries(dana || {}).map(([k, n]) => `${escapeHtml(depNamaKas(k))} ${fmtRp(n)}`).join(", ");
+}
+
+function depShowPosisi() {
+  const perKas = DEP.danaPerKas || {};
+  const daftar = DEP.kasPilihan.concat(Object.keys(perKas).filter((k) => !DEP.kasPilihan.includes(k)));
+  $("#dep-posisi").innerHTML =
+    `<div class="table-wrap"><table id="dep-posisi-grid"><tbody>` +
+    daftar.map((k) => `<tr><td>${escapeHtml(depNamaKas(k))}</td><td class="num">${fmtRp(perKas[k] || 0)}</td></tr>`).join("") +
+    `<tr><td><b>Total deposit tersimpan</b> <span class="hint">· ${DEP.customers.length} pelanggan</span></td><td class="num"><b>${fmtRp(DEP.total)}</b></td></tr>` +
+    `</tbody></table></div>`;
+}
+
+/** Pilihan kas hanya untuk PENAMBAHAN: pemakaian tidak membawa uang masuk. */
+function depToggleKas() {
+  const tampil = $("#dep-jenis").value === "PENAMBAHAN";
+  $("#dep-kas").classList.toggle("hidden", !tampil);
+  $("#dep-kas-label").classList.toggle("hidden", !tampil);
+  if (!tampil) $("#dep-kas").value = "";
+}
+
 function depShowBalance() {
   const nama = $("#dep-cust").value;
   const el = $("#dep-balance");
@@ -3315,7 +3341,8 @@ function depShowBalance() {
   const neg = saldo < 0;
   el.innerHTML =
     `Saldo deposit <b>${escapeHtml(nama)}</b>: <b style="color:${neg ? "var(--err)" : "var(--teal-dark)"}">${fmtRp(saldo)}</b>` +
-    ` <span class="hint">· ${c ? c.transaksi : 0} transaksi</span>`;
+    ` <span class="hint">· ${c ? c.transaksi : 0} transaksi</span>` +
+    (depDanaTeks(DEP.danaPerPelanggan[nama]) ? `<div class="hint">Dana ada di: ${depDanaTeks(DEP.danaPerPelanggan[nama])}</div>` : "");
 
   // Daftar transaksi deposit pelanggan (urut sheet) + saldo berjalan.
   const list = (DEP.transactions || []).filter((t) => t.nama === nama);
@@ -3335,6 +3362,7 @@ function depShowBalance() {
         `<td>${escapeHtml(t.tanggal || "")}</td>` +
         `<td>${escapeHtml(t.outlet || "")}</td>` +
         `<td>${escapeHtml(jenis)}</td>` +
+        `<td>${jNeg ? "–" : escapeHtml(t.kas || "belum dicatat")}</td>` +
         `<td class="num" style="color:${jNeg ? "var(--err)" : "var(--teal-dark)"};font-weight:700">${fmtRp(t.jumlah)}</td>` +
         `<td class="num">${fmtRp(run)}</td>` +
         `</tr>`
@@ -3345,7 +3373,7 @@ function depShowBalance() {
   trxEl.innerHTML =
     `<h3 style="margin:6px 0 8px">Daftar Transaksi Deposit — ${escapeHtml(nama)}</h3>` +
     `<div class="table-wrap"><table id="dep-trx-grid"><thead><tr>` +
-    `<th>Tanggal</th><th>Outlet</th><th>Jenis</th><th>Jumlah</th><th>Saldo Berjalan</th>` +
+    `<th>Tanggal</th><th>Outlet</th><th>Jenis</th><th>Masuk ke Kas</th><th>Jumlah</th><th>Saldo Berjalan</th>` +
     `</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
@@ -3354,6 +3382,12 @@ async function loadDeposit() {
   $("#dep-error").classList.add("hidden");
   try {
     DEP = await api("/api/deposit/summary");
+    depShowPosisi();
+    const kasLama = $("#dep-kas").value;
+    $("#dep-kas").innerHTML = ['<option value="">— pilih kas —</option>']
+      .concat(DEP.kasPilihan.map((k) => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`))
+      .join("");
+    $("#dep-kas").value = kasLama;
     const opts = ['<option value="">— pilih —</option>']
       .concat(DEP.customers.map((c) => `<option value="${escapeHtml(c.nama)}">${escapeHtml(c.nama)}</option>`))
       .join("");
@@ -3379,7 +3413,7 @@ function isoFromDDMMYYYY(s) {
 
 function depPreview() {
   const out = $("#dep-preview");
-  const nama = $("#dep-nama").value.trim();
+  const nama = $("#dep-nama").value.trim().toUpperCase();
   const tanggal = $("#dep-tanggal").value;
   const outlet = $("#dep-outlet").value;
   const jenis = $("#dep-jenis").value;
@@ -3387,6 +3421,11 @@ function depPreview() {
   out.classList.remove("hidden");
   if (!nama || !tanggal || !outlet || !jenis || !Number.isFinite(nominal) || nominal <= 0) {
     out.innerHTML = `<p class="error">Lengkapi semua: Nama, Tanggal, Outlet, Jenis (PEMAKAIAN/PENAMBAHAN), dan Nominal.</p>`;
+    return;
+  }
+  const kas = $("#dep-kas").value;
+  if (jenis === "PENAMBAHAN" && !kas) {
+    out.innerHTML = `<p class="error">Pilih dulu deposit masuk ke kas mana.</p>`;
     return;
   }
   const signed = jenis === "PEMAKAIAN" ? -nominal : nominal;
@@ -3401,6 +3440,7 @@ function depPreview() {
       <tr><td>Tanggal</td><td>${escapeHtml(tanggal.split("-").reverse().join("/"))}</td></tr>
       <tr><td>Outlet</td><td>${escapeHtml(outlet)}</td></tr>
       <tr><td>${escapeHtml(h.jumlah)}</td><td style="color:${warna};font-weight:700">${fmtRp(signed)} <span class="hint">(${jenis === "PEMAKAIAN" ? "PEMAKAIAN −" : "PENAMBAHAN +"})</span></td></tr>
+      ${kas ? `<tr><td>Masuk ke kas</td><td><b>${escapeHtml(kas)}</b></td></tr>` : ""}
     </tbody></table></div>
     <p class="hint">Perkiraan saldo ${escapeHtml(nama)}: ${saldoStr}. Ditulis ke <b>${escapeHtml(DEP ? DEP.sheet : "DEPOSIT")}</b> sekitar <b>baris ${DEP ? DEP.nextRow : "?"}</b> (dicek ulang saat menyimpan).</p>
     <div class="actions"><button id="btn-dep-submit" class="btn-primary">💾 Simpan ke DEPOSIT</button></div>`;
@@ -3416,6 +3456,7 @@ async function depSubmit() {
     outlet: $("#dep-outlet").value,
     jenis: $("#dep-jenis").value,
     nominal: Math.abs(Number($("#dep-nominal").value)),
+    kas: $("#dep-kas").value,
   };
   btn.disabled = true;
   try {
@@ -3426,11 +3467,12 @@ async function depSubmit() {
     });
     showLog(
       out,
-      `✔ Tercatat di "${r.sheet}" baris ${r.row}: ${r.nama} · ${r.tanggal} · ${r.outlet} · ${fmtRp(r.nominal)} (${r.jenis}).` +
-        (r.saldo != null ? `\n  Saldo ${r.nama} sekarang: ${fmtRp(r.saldo)}.` : "")
+      `✔ Tercatat di "${r.sheet}" baris ${r.row}: ${r.nama} · ${r.tanggal} · ${r.outlet} · ${fmtRp(r.nominal)} (${r.jenis}${r.kas ? " lewat " + r.kas : ""}).` +
+        (r.saldo != null ? `\n  Saldo ${r.nama} sekarang: ${fmtRp(r.saldo)}${depDanaTeks(r.dana) ? ` (dana di ${depDanaTeks(r.dana)})` : ""}.` : "")
     );
     $("#dep-nominal").value = "";
     $("#dep-jenis").value = "";
+    depToggleKas();
     $("#dep-preview").classList.add("hidden");
     DEP_LOADED = false;
     await loadDeposit();
@@ -3445,6 +3487,7 @@ $("#dep-cust").addEventListener("change", () => {
   depShowBalance();
   if ($("#dep-cust").value && !$("#dep-nama").value.trim()) $("#dep-nama").value = $("#dep-cust").value;
 });
+$("#dep-jenis").addEventListener("change", depToggleKas);
 $("#btn-dep-preview").addEventListener("click", depPreview);
 
 // ================= Diagnostik baris blok REKAP =================

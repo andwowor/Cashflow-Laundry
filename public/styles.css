@@ -329,7 +329,7 @@ input[type="file"] { font-family: var(--font); font-size: 13.5px; }
 #al-grid textarea.al-note.al-note-saved { border-color: var(--ok); }
 
 /* ===================== Deposit Pelanggan ===================== */
-#dep-trx-grid { font-size: 13px; }
+#dep-trx-grid, #dep-posisi-grid { font-size: 13px; }
 #dep-trx-grid th, #dep-trx-grid td { white-space: nowrap; }
 #dep-trx h3 { font-size: 15px; }
 

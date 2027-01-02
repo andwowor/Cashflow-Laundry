@@ -266,3 +266,9 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   tidak punya kuota My Drive dan tidak bisa membuang file milik Andre. URL + kunci di `data/bukti_drive.json` (rahasia, bukan repo). Mengubah
   `buktidrive.gs` berarti Andre harus menempel & deploy ulang, jadi hindari. Buang = Sampah Drive, hanya ID yang tampil di layar; robot
   tidak boleh menulis ke sini dan pengosongan ditolak selama robot bekerja.
+- **Deposit Pelanggan per kas** (permintaan Andre 2 Jan 2027; `src/deposit.js`): sama dengan menu di Dashboard Internal (Kode.gs
+  `apiAddDeposit_`, `posisiDanaDeposit_`) dan menulis ke sheet DEPOSIT yang sama. PENAMBAHAN wajib memilih kas (`KAS_DEPOSIT`) → kolom E
+  DIBAYAR LEWAT; PEMAKAIAN mengosongkan E dan dipotong dari penambahan paling lama. Nama pelanggan disimpan huruf besar. `DEPOSIT!G1:H8` =
+  formula milik Dashboard Internal dengan hitungan yang sama: jangan ditimpa, ubah ketiganya bersamaan. Dana ini sudah termasuk saldo kas.
+  Dialog Update Harian menampilkan letak dananya, tetapi hitungan Update Harian (`src/sync.js`) TIDAK diubah: jawaban "Sudah disetor" tetap
+  menambah seluruh saldo deposit outlet ke kas aplikasi tunai, termasuk yang dananya di bank.

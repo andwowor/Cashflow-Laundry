@@ -629,6 +629,13 @@
     <!-- ============ TAB DEPOSIT PELANGGAN ============ -->
     <section id="tab-deposit" class="panel">
       <div class="card">
+        <h2>Dana Deposit Ada di Kas Mana</h2>
+        <div id="dep-posisi"><p class="hint">Memuat…</p></div>
+        <p class="hint">Uang ini <b>sudah termasuk</b> dalam saldo kas masing-masing, jangan dijumlahkan lagi.
+          Pemakaian dipotong dari penambahan yang paling lama.</p>
+      </div>
+
+      <div class="card">
         <h2>Saldo Deposit Pelanggan</h2>
         <p class="hint">Pilih nama pelanggan untuk melihat <b>sisa saldo deposit</b> (dihitung dari sheet
           <b>DEPOSIT</b>, kolom JUMLAH DEPOSIT, baris 3 ke bawah).</p>
@@ -645,7 +652,8 @@
         <p class="hint">Catat penambahan atau pemakaian deposit. Data ditulis di baris kosong terbawah pada
           sheet DEPOSIT (dicek ulang saat menyimpan). <b>PEMAKAIAN DEPOSIT</b> menulis nominal
           <b>negatif</b> (pengurang), <b>PENAMBAHAN DEPOSIT</b> menulis nominal <b>positif</b> (penambah)
-          pada kolom JUMLAH DEPOSIT.</p>
+          pada kolom JUMLAH DEPOSIT. Penambahan wajib memilih <b>masuk ke kas</b> mana; pemakaian tidak,
+          karena tidak ada uang masuk.</p>
         <div class="db-field">
           <label>Nama pelanggan <small>(pilih dari daftar / ketik baru)</small></label>
           <input type="text" id="dep-nama" list="dl-dep-cust" autocomplete="off" placeholder="nama pelanggan" />
@@ -662,6 +670,8 @@
             <option value="PENAMBAHAN">PENAMBAHAN DEPOSIT (+)</option>
             <option value="PEMAKAIAN">PEMAKAIAN DEPOSIT (−)</option>
           </select>
+          <label class="hint hidden" id="dep-kas-label" for="dep-kas" style="margin:0">Masuk ke kas</label>
+          <select id="dep-kas" class="hidden" style="max-width:210px"><option value="">— pilih kas —</option></select>
           <label class="hint" style="margin:0">Nominal (Rp)</label>
           <input type="number" id="dep-nominal" min="1" placeholder="mis. 100000" style="max-width:160px" />
           <button id="btn-dep-preview" class="btn-ghost">👁 Pratinjau</button>
