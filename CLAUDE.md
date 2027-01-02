@@ -270,5 +270,7 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   `apiAddDeposit_`, `posisiDanaDeposit_`) dan menulis ke sheet DEPOSIT yang sama. PENAMBAHAN wajib memilih kas (`KAS_DEPOSIT`) → kolom E
   DIBAYAR LEWAT; PEMAKAIAN mengosongkan E dan dipotong dari penambahan paling lama. Nama pelanggan disimpan huruf besar. `DEPOSIT!G1:H8` =
   formula milik Dashboard Internal dengan hitungan yang sama: jangan ditimpa, ubah ketiganya bersamaan. Dana ini sudah termasuk saldo kas.
-  Dialog Update Harian menampilkan letak dananya, tetapi hitungan Update Harian (`src/sync.js`) TIDAK diubah: jawaban "Sudah disetor" tetap
-  menambah seluruh saldo deposit outlet ke kas aplikasi tunai, termasuk yang dananya di bank.
+  **Update Harian** (Andre, 2 Jan 2027; `KAS_APLIKASI` di `src/sync.js`): bila outlet dijawab "Sudah disetor", depositnya ditambahkan ke kas
+  APLIKASI tempat dananya berada: kas tunai → INPUT LAPORAN HARIAN B4/B5, bank → B11:B14 (B10 = SUM). Kas belum dicatat → tidak ditambahkan,
+  diperingatkan. `data/kas_aplikasi_deposit_state.json` menyimpan nilai terakhir yang ditulis per kas agar tidak terhitung dua kali, juga lintas
+  hari. Agent harian tetap menjawab "Belum".

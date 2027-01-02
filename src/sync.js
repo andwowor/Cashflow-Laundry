@@ -3,6 +3,7 @@
 const path = require("path");
 const cfg = require("./config");
 const { readRange, batchWrite, getSheetTitles, resolveCashflowSpreadsheetId } = require("./sheets");
+const deposit = require("./deposit");
 
 const KAS_SHEET = "KAS";
 const ILH_SHEET = "INPUT LAPORAN HARIAN";
@@ -112,46 +113,32 @@ function numOrNull(cellRows, i) {
   return Number.isFinite(n) ? n : null;
 }
 
-/**
- * Jumlahkan SISA SALDO deposit pelanggan per OUTLET dari sheet DEPOSIT
- * (BIAYA & KAS LAUNDRY). Struktur kolom: A=nama, B=tanggal, C=OUTLET,
- * D=nominal transaksi deposit (masuk + / keluar −). Data mulai baris 3
- * (baris 2 = total seluruh outlet, diabaikan). Sisa saldo per outlet =
- * jumlah kolom D untuk outlet tersebut.
- */
-async function loadDepositTotals(spreadsheetId, sheetTitle) {
-  const rows = await readRange(spreadsheetId, `'${sheetTitle}'!A3:D`, "UNFORMATTED_VALUE");
-  const totals = { MAUMBI: 0, PERKAMIL: 0 };
-  const counts = { MAUMBI: 0, PERKAMIL: 0 };
-  for (const r of rows) {
-    if (!r) continue;
-    const outlet = String(r[2] == null ? "" : r[2]).trim().toUpperCase();
-    const key = outlet.includes("MAUMBI") ? "MAUMBI" : outlet.includes("PERKAMIL") ? "PERKAMIL" : null;
-    if (!key) continue;
-    const n = Number(r[3]);
-    if (!Number.isFinite(n)) continue;
-    totals[key] += n;
-    counts[key] += 1;
-  }
-  return { totals, counts };
-}
+// Letak dana deposit (kolom DIBAYAR LEWAT) → baris kas APLIKASI-nya di INPUT LAPORAN
+// HARIAN (permintaan Andre 2 Jan 2027: deposit menambah kas tempat uangnya berada).
+const KAS_APLIKASI = {
+  "KAS TUNAI MAUMBI": { kunci: "MAUMBI", baris: 4 },
+  "KAS TUNAI PERKAMIL": { kunci: "PERKAMIL", baris: 5 },
+  BCA: { kunci: "BCA", baris: 11 },
+  BRI: { kunci: "BRI", baris: 12 },
+  BNI: { kunci: "BNI", baris: 13 },
+  MANDIRI: { kunci: "MANDIRI", baris: 14 },
+};
+const DAFTAR_APLIKASI = Object.values(KAS_APLIKASI);
 
-// State lokal agar penambahan deposit ke B4/B5 INPUT LAPORAN HARIAN bersifat
-// idempoten: menyimpan nilai yang TERAKHIR kita tulis + deposit yang ditambahkan,
-// per outlet, untuk tanggal berjalan. Dengan ini, menekan "Update Harian"
-// berkali-kali tidak menambah deposit dua kali, dan nilai hasil upload (Input Kas)
-// tidak pernah hilang.
+// State lokal agar penambahan deposit ke kas aplikasi bersifat idempoten: menyimpan
+// nilai yang TERAKHIR kita tulis + deposit yang ditambahkan, per kas. Dengan ini,
+// menekan "Update Harian" berkali-kali (juga di hari berikutnya tanpa Input Kas baru)
+// tidak menambah deposit dua kali, dan nilai hasil upload tidak pernah hilang.
 const DEPOSIT_STATE_FILE = path.join(cfg.DATA_DIR, "kas_aplikasi_deposit_state.json");
 function loadDepositState() {
   const d = cfg.readJsonFile(DEPOSIT_STATE_FILE, {});
-  const w = d.written || {};
-  const dep = d.deposit || {};
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  return {
-    date: d.date || "",
-    written: { MAUMBI: num(w.MAUMBI), PERKAMIL: num(w.PERKAMIL) },
-    deposit: { MAUMBI: num(dep.MAUMBI) ?? 0, PERKAMIL: num(dep.PERKAMIL) ?? 0 },
-  };
+  const st = { written: {}, deposit: {} };
+  for (const { kunci } of DAFTAR_APLIKASI) {
+    st.written[kunci] = num((d.written || {})[kunci]);
+    st.deposit[kunci] = num((d.deposit || {})[kunci]) ?? 0;
+  }
+  return st;
 }
 function saveDepositState(s) {
   cfg.writeJsonFile(DEPOSIT_STATE_FILE, s);
@@ -167,8 +154,7 @@ async function runDailySync(opts = {}) {
   const monthName = cfg.MONTH_NAMES_ID[month - 1];
   const tanggal = opts.tanggal ? cfg.isoToSheetDate(opts.tanggal) : cfg.todaySheetDate();
   const biayaKasId = cfg.BIAYA_KAS_SPREADSHEET_ID;
-  // Deposit per outlet hanya ditambahkan bila user mengonfirmasi sudah disetor ke
-  // kas bank (lihat tombol Update di tab Monitoring). Default: TIDAK ditambahkan.
+  // Deposit per outlet hanya ditambahkan bila user menjawab "Sudah disetor" (lihat tombol Update di tab Monitoring). Default: TIDAK ditambahkan.
   const addDepMaumbi = !!opts.depositMaumbi;
   const addDepPerkamil = !!opts.depositPerkamil;
 
@@ -196,82 +182,54 @@ async function runDailySync(opts = {}) {
   const bankNominals = [2, 3, 4, 5].map((i) => numOrNull(kasRows, i) ?? 0); // B6:B9
   const bankLabels = ["BCA", "BRI", "BNI", "MANDIRI"];
 
-  // 2b) Sisa saldo deposit pelanggan per outlet (sheet DEPOSIT). Dipakai untuk
-  //     menambah B4/B5 INPUT LAPORAN HARIAN. Toleran: bila gagal/ tak ada,
-  //     B4/B5 tidak disentuh sama sekali (nilai hasil upload tetap utuh).
-  let depositOk = false;
-  const depositTotals = { MAUMBI: 0, PERKAMIL: 0 };
-  const depositCounts = { MAUMBI: 0, PERKAMIL: 0 };
-  const depositSheet =
-    meta.sheets.find((t) => t.trim().toUpperCase() === "DEPOSIT") ||
-    meta.sheets.find((t) => t.trim().toUpperCase().startsWith("DEPOSIT"));
-  if (!depositSheet) {
-    steps.push("⚠ Sheet DEPOSIT tidak ditemukan — B4/B5 INPUT LAPORAN HARIAN tidak ditambah deposit (nilai lama dibiarkan).");
-  } else {
-    try {
-      const dep = await loadDepositTotals(biayaKasId, depositSheet);
-      depositTotals.MAUMBI = dep.totals.MAUMBI;
-      depositTotals.PERKAMIL = dep.totals.PERKAMIL;
-      depositCounts.MAUMBI = dep.counts.MAUMBI;
-      depositCounts.PERKAMIL = dep.counts.PERKAMIL;
-      depositOk = true;
-      steps.push(
-        `Sisa saldo deposit (sheet ${depositSheet}): MAUMBI Rp${depositTotals.MAUMBI.toLocaleString("id-ID")} (${depositCounts.MAUMBI} transaksi), ` +
-          `PERKAMIL Rp${depositTotals.PERKAMIL.toLocaleString("id-ID")} (${depositCounts.PERKAMIL} transaksi).`
-      );
-    } catch (err) {
-      steps.push(`⚠ Gagal membaca sheet DEPOSIT: ${err.message}. B4/B5 tidak ditambah deposit (nilai lama dibiarkan).`);
+  // 2b) Sisa dana deposit per outlet beserta letaknya (sheet DEPOSIT). Toleran: bila
+  //     gagal dibaca, kas aplikasi tidak disentuh (nilai hasil upload tetap utuh).
+  const rpId = (n) => `Rp${n.toLocaleString("id-ID")}`;
+  let depositTotals = null;
+  const effDep = Object.fromEntries(DAFTAR_APLIKASI.map(({ kunci }) => [kunci, 0]));
+  try {
+    const { totals, dana } = await deposit.outletTotals();
+    depositTotals = totals;
+    for (const [outlet, tambah] of [["MAUMBI", addDepMaumbi], ["PERKAMIL", addDepPerkamil]]) {
+      const letak = Object.entries(dana[outlet]).map(([k, n]) => `${k || "kas belum dicatat"} ${rpId(n)}`).join(", ");
+      steps.push(`Sisa saldo deposit ${outlet}: ${rpId(totals[outlet])}${letak ? ` (${letak})` : ""}.`);
+      if (!tambah) {
+        steps.push(`Deposit ${outlet} TIDAK ditambahkan (dijawab belum disetor).`);
+        continue;
+      }
+      for (const [k, n] of Object.entries(dana[outlet])) {
+        if (KAS_APLIKASI[k]) effDep[KAS_APLIKASI[k].kunci] += n;
+        else steps.push(`⚠ Deposit ${outlet} ${rpId(n)} tidak ditambahkan: kasnya ${k ? `"${k}" tidak dikenali` : "belum dicatat"} di sheet DEPOSIT.`);
+      }
+    }
+  } catch (err) {
+    steps.push(`⚠ Gagal membaca sheet DEPOSIT: ${err.message}. Kas aplikasi tidak ditambah deposit (nilai lama dibiarkan).`);
+  }
+
+  // 2c) Kas aplikasi + deposit, per kas tempat dananya berada. Dasar = nilai hasil
+  //     upload di INPUT LAPORAN HARIAN B4:B5 & B11:B14; bila sel masih berisi tulisan
+  //     kita sendiri, deposit yang dulu ditambahkan dikurangi lagi. B4/B5 dipakai juga
+  //     untuk KAS!B4/B5 dan baris "KAS TUNAI APLIKASI" di REKAP.
+  const final = Object.fromEntries(DAFTAR_APLIKASI.map(({ kunci }) => [kunci, null]));
+  let stBaru = null;
+  if (depositTotals) {
+    const cur = await readRange(cashflow.id, `'${ILH_SHEET}'!B4:B14`, "UNFORMATTED_VALUE");
+    stBaru = loadDepositState();
+    for (const { kunci, baris } of DAFTAR_APLIKASI) {
+      const curVal = numOrNull(cur, baris - 4);
+      if (curVal === null) {
+        steps.push(`B${baris} INPUT LAPORAN HARIAN kosong — upload kas aplikasi ${kunci} dulu (deposit belum ditambahkan).`);
+        continue;
+      }
+      const wrote = stBaru.written[kunci];
+      const dasar = wrote !== null && Math.abs(curVal - wrote) < 0.5 ? curVal - stBaru.deposit[kunci] : curVal;
+      final[kunci] = dasar + effDep[kunci];
+      stBaru.written[kunci] = final[kunci];
+      stBaru.deposit[kunci] = effDep[kunci];
     }
   }
-
-  // Deposit efektif yang ditambahkan = hanya bila user konfirmasi "sudah disetor
-  // ke kas bank" untuk outlet tsb. Bila belum dikonfirmasi → 0 (deposit tidak ditambah).
-  const effDep = {
-    MAUMBI: addDepMaumbi ? depositTotals.MAUMBI : 0,
-    PERKAMIL: addDepPerkamil ? depositTotals.PERKAMIL : 0,
-  };
-  if (depositOk) {
-    if (!addDepMaumbi) steps.push("Deposit MAUMBI TIDAK ditambahkan (belum dikonfirmasi setor ke kas bank).");
-    if (!addDepPerkamil) steps.push("Deposit PERKAMIL TIDAK ditambahkan (belum dikonfirmasi setor ke kas bank).");
-  }
-
-  // 2c) Hitung nilai Kas Aplikasi Outlet + deposit. Nilai ini dipakai untuk DUA
-  //     tujuan agar konsisten: (a) B4/B5 INPUT LAPORAN HARIAN, dan (b) baris
-  //     "KAS TUNAI APLIKASI" di REKAP. Dasar = nilai hasil upload di B4/B5;
-  //     dipulihkan dari state lokal supaya tombol bisa ditekan berulang tanpa
-  //     menambah deposit dua kali, dan nilai hasil upload tidak pernah dihapus.
-  let b4Final = null;
-  let b5Final = null;
-  if (depositOk) {
-    const cur = await readRange(cashflow.id, `'${ILH_SHEET}'!B4:B5`, "UNFORMATTED_VALUE");
-    const curB4 = numOrNull(cur, 0);
-    const curB5 = numOrNull(cur, 1);
-    const st = loadDepositState();
-    const sameDay = st.date === tanggal;
-    const baseOf = (curVal, outlet) => {
-      if (curVal === null) return null;
-      const wrote = sameDay ? st.written[outlet] : null;
-      if (wrote !== null && Math.abs(curVal - wrote) < 0.5) return curVal - (st.deposit[outlet] || 0);
-      return curVal; // nilai baru (hasil upload terbaru / hari baru)
-    };
-    const baseB4 = baseOf(curB4, "MAUMBI");
-    const baseB5 = baseOf(curB5, "PERKAMIL");
-    if (baseB4 !== null) b4Final = baseB4 + effDep.MAUMBI;
-    else steps.push("B4 INPUT LAPORAN HARIAN kosong — upload Kas Aplikasi Outlet MAUMBI dulu (deposit belum ditambahkan).");
-    if (baseB5 !== null) b5Final = baseB5 + effDep.PERKAMIL;
-    else steps.push("B5 INPUT LAPORAN HARIAN kosong — upload Kas Aplikasi Outlet PERKAMIL dulu (deposit belum ditambahkan).");
-    saveDepositState({
-      date: tanggal,
-      written: {
-        MAUMBI: b4Final !== null ? b4Final : sameDay ? st.written.MAUMBI : null,
-        PERKAMIL: b5Final !== null ? b5Final : sameDay ? st.written.PERKAMIL : null,
-      },
-      deposit: {
-        MAUMBI: b4Final !== null ? effDep.MAUMBI : sameDay ? st.deposit.MAUMBI : 0,
-        PERKAMIL: b5Final !== null ? effDep.PERKAMIL : sameDay ? st.deposit.PERKAMIL : 0,
-      },
-    });
-  }
+  const b4Final = final.MAUMBI;
+  const b5Final = final.PERKAMIL;
 
   // 3) Tulis ke sheet KAS (inti): nominal kas tunai outlet (B2/B3) + tanggal
   //    (C2/C3) + tanggal kas bank (C6:C9). Tanggal kas aplikasi (C4/C5) ditulis
@@ -372,17 +330,17 @@ async function runDailySync(opts = {}) {
     { range: `'${ILH_SHEET}'!C16:C25`, values: colC(10) },
   ];
 
-  // 4b) B4/B5 INPUT LAPORAN HARIAN = kas aplikasi upload + deposit (b4Final/b5Final
-  //     dihitung di 2c). Nilai yang sama juga ditulis ke baris KAS TUNAI APLIKASI REKAP.
-  if (b4Final !== null) ilhWrites.push({ range: `'${ILH_SHEET}'!B4`, values: [[b4Final]] });
-  if (b5Final !== null) ilhWrites.push({ range: `'${ILH_SHEET}'!B5`, values: [[b5Final]] });
+  // 4b) Kas aplikasi = nilai upload + deposit yang dananya ada di kas itu (2c).
+  //     B10 (KAS BANK APLIKASI) = formula SUM(B11:B14), jadi ikut sendiri.
+  const apliTulis = DAFTAR_APLIKASI.filter(({ kunci }) => final[kunci] !== null);
+  for (const { kunci, baris } of apliTulis) ilhWrites.push({ range: `'${ILH_SHEET}'!B${baris}`, values: [[final[kunci]]] });
 
   await batchWrite(cashflow.id, ilhWrites);
-  steps.push(
-    `CASHFLOW ${ILH_SHEET}: B2:B3 & B6:B9 nominal, C2:C25 = ${tanggal}.` +
-      (b4Final !== null ? ` B4=Rp${b4Final.toLocaleString("id-ID")} (upload+deposit ${effDep.MAUMBI.toLocaleString("id-ID")}).` : "") +
-      (b5Final !== null ? ` B5=Rp${b5Final.toLocaleString("id-ID")} (upload+deposit ${effDep.PERKAMIL.toLocaleString("id-ID")}).` : "")
-  );
+  if (stBaru) saveDepositState({ date: tanggal, ...stBaru });
+  steps.push(`CASHFLOW ${ILH_SHEET}: B2:B3 & B6:B9 nominal, C2:C25 = ${tanggal}.`);
+  for (const { kunci, baris } of apliTulis) {
+    steps.push(`Kas aplikasi ${kunci} (B${baris}) = ${rpId(final[kunci])}${effDep[kunci] ? `, termasuk deposit ${rpId(effDep[kunci])}` : ""}.`);
+  }
 
   cfg.recordLastSync(); // catat waktu update harian terakhir (sinkronisasi inti sukses)
 
@@ -393,8 +351,8 @@ async function runDailySync(opts = {}) {
     maumbi: maumbi.laporNominal,
     perkamil: perkamil.laporNominal,
     kasAplikasi: { MAUMBI: apliMaumbi, PERKAMIL: apliPerkamil },
-    deposit: depositOk ? { ...depositTotals } : null,
-    kasAplikasiPlusDeposit: { MAUMBI: b4Final, PERKAMIL: b5Final },
+    deposit: depositTotals,
+    kasAplikasiPlusDeposit: final,
     bank: Object.fromEntries(bankLabels.map((b, i) => [b, bankNominals[i]])),
     steps,
   };
