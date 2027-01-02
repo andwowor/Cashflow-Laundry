@@ -3,10 +3,11 @@
 const path = require("path");
 const cfg = require("./config");
 const {
-  readRange, batchWrite, resolveCashflowSpreadsheetId,
+  readRange, batchWrite,
   getDataValidation, getSheetId, batchUpdateRequests,
 } = require("./sheets");
 const receipt = require("./receipt");
+const { resolveMonthSpreadsheet } = require("./riwayat");
 
 const BIAYA_SHEET = "BIAYA";
 const INPUT_SHEET = "INPUT PENGGUNAAN BIAYA";
@@ -233,7 +234,9 @@ async function setStatus(row, field, value) {
 
 /**
  * Export baris terpilih (berdasarkan nomor baris sheet BIAYA) ke sheet
- * INPUT PENGGUNAAN BIAYA (CASHFLOW), kolom B:H, pada baris kosong terbawah.
+ * INPUT PENGGUNAAN BIAYA, kolom B:H, pada baris kosong terbawah. Tujuannya spreadsheet
+ * CASHFLOW bulan TANGGAL biaya (Andre, 2 Jan 2027): biaya 31 Desember yang baru diproses
+ * di Januari tetap masuk ke file Desember. Semua file tujuan dicari sebelum menulis.
  * Pemetaan: KETERANGAN(C)→B, NOMINAL(D)→C, TANGGAL(E)→D, OUTLET(F)→E,
  *           STATUS LAPOR APLIKASI(K)→F, SUMBER DANA(G)→G, KODE TRANSAKSI(L)→H.
  */
@@ -251,42 +254,61 @@ async function exportRows(rowNumbers) {
   if (selected.length === 0) throw new Error("Tidak ada baris valid untuk diexport.");
   assertGreenReady(selected); // hanya baris bercentang hijau dua-duanya yang boleh diexport
 
-  const values = selected.map((r) => {
-    const tgl = r[COL.tanggal];
-    const tglStr = typeof tgl === "number" ? isoToDDMMYYYY(serialToISO(tgl)) : norm(tgl);
-    const nominal = r[COL.nominal];
-    const kode = r[COL.kode];
-    return [
-      norm(r[COL.keterangan]), // B KETERANGAN
-      typeof nominal === "number" ? nominal : Number(nominal) || norm(nominal), // C NOMINAL
-      tglStr, // D TANGGAL
-      norm(r[COL.outlet]), // E OUTLET
-      norm(r[COL.status]), // F STATUS LAPOR APLIKASI SMARTLINK
-      norm(r[COL.sumberDana]), // G SUMBER DANA
-      kode == null || kode === "" ? "" : kode, // H KODE TRANSAKSI
-    ];
-  });
-
-  const cashflow = await resolveCashflowSpreadsheetId();
-  // Lokasi append: baris kosong terbawah (dicek live; aman thd pengisian manual).
-  const colB = await readRange(cashflow.id, `'${INPUT_SHEET}'!B2:B`);
-  let appendRow = 2;
-  for (let i = 0; i < colB.length; i++) {
-    if (colB[i] && colB[i][0]) appendRow = i + 3;
-  }
-  const endRow = appendRow + values.length - 1;
-  await batchWrite(cashflow.id, [{ range: `'${INPUT_SHEET}'!B${appendRow}:H${endRow}`, values }]);
-
-  // Tandai baris yang di-export agar hilang permanen dari daftar (apa pun status/verifikasinya).
-  const state = loadExported();
-  state.seeded = true;
+  const perBulan = new Map(); // "yyyy-mm" -> baris BIAYA
   for (const r of selected) {
-    const k = rowKey(r);
-    if (k) state.keys.add(k);
+    const bulan = rowDateISO(r[COL.tanggal], r[COL.tanggal]).slice(0, 7);
+    if (!bulan) throw new Error(`Export dibatalkan: TANGGAL baris NOMOR ${norm(r[COL.nomor]) || "?"} tidak terbaca.`);
+    if (!perBulan.has(bulan)) perBulan.set(bulan, []);
+    perBulan.get(bulan).push(r);
   }
-  saveExported(state);
+  const grup = [];
+  for (const [kunci, rows] of [...perBulan].sort()) {
+    const [year, month] = kunci.split("-").map(Number);
+    const { id: tujuanId } = await resolveMonthSpreadsheet(year, month);
+    grup.push({ rows, tujuanId, bulan: `${cfg.MONTH_NAMES_ID[month - 1]} ${year}` });
+  }
 
-  return { ok: true, sheet: INPUT_SHEET, barisAwal: appendRow, barisAkhir: endRow, jumlah: values.length };
+  const tujuan = [];
+  for (const g of grup) {
+    const values = g.rows.map(exportValues);
+    // Lokasi append: baris kosong terbawah (dicek live; aman thd pengisian manual).
+    const colB = await readRange(g.tujuanId, `'${INPUT_SHEET}'!B2:B`);
+    let appendRow = 2;
+    for (let i = 0; i < colB.length; i++) {
+      if (colB[i] && colB[i][0]) appendRow = i + 3;
+    }
+    const endRow = appendRow + values.length - 1;
+    await batchWrite(g.tujuanId, [{ range: `'${INPUT_SHEET}'!B${appendRow}:H${endRow}`, values }]);
+
+    // Tandai per bulan segera setelah tertulis: bila bulan berikutnya gagal, baris yang
+    // sudah masuk tidak tampil lagi sehingga tidak ter-export dua kali.
+    const state = loadExported();
+    state.seeded = true;
+    for (const r of g.rows) {
+      const k = rowKey(r);
+      if (k) state.keys.add(k);
+    }
+    saveExported(state);
+    tujuan.push({ bulan: g.bulan, barisAwal: appendRow, barisAkhir: endRow, jumlah: values.length });
+  }
+
+  return { ok: true, sheet: INPUT_SHEET, jumlah: selected.length, tujuan };
+}
+
+/** Baris BIAYA -> nilai kolom B:H sheet INPUT PENGGUNAAN BIAYA. */
+function exportValues(r) {
+  const tgl = r[COL.tanggal];
+  const nominal = r[COL.nominal];
+  const kode = r[COL.kode];
+  return [
+    norm(r[COL.keterangan]), // B KETERANGAN
+    typeof nominal === "number" ? nominal : Number(nominal) || norm(nominal), // C NOMINAL
+    typeof tgl === "number" ? isoToDDMMYYYY(serialToISO(tgl)) : norm(tgl), // D TANGGAL
+    norm(r[COL.outlet]), // E OUTLET
+    norm(r[COL.status]), // F STATUS LAPOR APLIKASI SMARTLINK
+    norm(r[COL.sumberDana]), // G SUMBER DANA
+    kode == null || kode === "" ? "" : kode, // H KODE TRANSAKSI
+  ];
 }
 
 /**

@@ -150,4 +150,4 @@ async function list(year, month) {
   };
 }
 
-module.exports = { list, KNOWN_SHEETS };
+module.exports = { resolveMonthSpreadsheet, list, KNOWN_SHEETS };

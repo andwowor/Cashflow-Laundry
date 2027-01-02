@@ -76,6 +76,9 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   Login otomatis: akun Smartlink diisi user SEKALI di formulir dashboard → `data/smartlink_akun.json`
   (izin 600, `src/smartlinkakun.js`). Tool `isi_login` mengetik nilainya langsung ke kolom yang aktif;
   email/sandi tidak pernah masuk percakapan AI, log, riwayat, ataupun repo (maks. 2 percobaan/proses).
+  Biaya bulan lalu yang terlambat diinput (Andre, 2 Jan 2027): daftar Biaya Outlet Smartlink hanya menampilkan bulan berjalan, jadi
+  robot juga memeriksa halaman Notifikasi (Langkah 6). Export Monitoring Biaya menulis ke CASHFLOW bulan TANGGAL biaya
+  (`exportRows` → `riwayat.resolveMonthSpreadsheet`), bukan bulan berjalan; file bulan itu tidak ditemukan = tidak ada yang ditulis.
 - **Robot skill Smartlink umum** (`src/robotjobs.js`; tombol di Monitoring Biaya, Lapor Smartlink, Input Kas):
   menjalankan skill konfirmasi-setoran-owner, input-setoran-owner, input-biaya, input-kas, dan
   settlement-qris dengan **salinan teks skill asli di `src/skills/*.md`** + prompt adaptor yang memetakan

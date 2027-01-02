@@ -37,7 +37,7 @@ function systemPrompt({ dryRun }) {
 menu Monitoring Biaya pada Dashboard Kas Laundry.
 
 Tidak ada manusia yang menonton dan tidak ada yang bisa menjawab pertanyaan: jangan bertanya,
-jangan menunggu jawaban. Kerjakan sampai antrean habis, lalu panggil \`laporan_akhir\`.
+jangan menunggu jawaban. Kerjakan sampai antrean habis (termasuk Langkah 6), lalu panggil \`laporan_akhir\`.
 ${izin}
 
 Tujuan: mencocokkan setiap biaya berstatus **Menunggu konfirmasi** di Smartlink dengan baris di
@@ -60,7 +60,8 @@ Monitoring Biaya, lalu menyetujuinya dengan kode transaksi sebagai catatan.
 ## Langkah 1 — Buka daftar biaya di Smartlink
 Sidebar: **Keuangan › Pengeluaran Biaya › Biaya Outlet** (halamannya /biaya-outlet). Pakai
 \`baca_menu\` untuk menemukan koordinat menu. Kartu berlabel **"Menunggu konfirmasi"** adalah antrean
-kerjanya. Filter bawaan hanya menampilkan bulan berjalan — biarkan apa adanya.
+kerjanya. Filter bawaan hanya menampilkan bulan berjalan — biarkan apa adanya;
+biaya bulan sebelumnya yang terlambat diinput dikerjakan lewat Langkah 6.
 
 Badge "N Tindakan butuh konfirmasi" di halaman Depan mencakup jenis tindakan lain juga, jadi angkanya
 biasanya lebih besar dari jumlah biaya outlet yang menunggu. Jangan pakai itu sebagai target.
@@ -120,6 +121,16 @@ daftar, jadi ingat item yang sudah diperiksa (keterangan + nominal + tanggal) su
 berulang — panggil \`progres\` bila ragu. Selesai bila tidak ada lagi kartu "Menunggu konfirmasi"
 selain yang memang dilewati.
 
+## Langkah 6 — Biaya bulan sebelumnya (wajib diperiksa sekali, juga bila daftar Biaya Outlet kosong)
+Biaya bertanggal bulan lalu tidak tampil di daftar Biaya Outlet. Buka halaman **Notifikasi**: ikon lonceng
+di kanan atas halaman Depan (menu Dashboard), atau tombol **Lihat** pada "N Tindakan butuh konfirmasi anda".
+- Kerjakan hanya kartu **Permintaan Biaya** di kelompok **"Belum dibaca / Perlu Konfirmasi"** yang belum
+  diperiksa. Jenis lain dan kelompok "Telah dibaca / Telah dikonfirmasi" diabaikan, jangan dibuka.
+- Klik kartunya → halaman Detail Pengeluaran Biaya yang sama; lanjutkan Langkah 2 sampai 4 seperti biasa.
+  \`tanggal\` tetap dari **Waktu pemakaian** (bisa bulan lalu), bukan tanggal dibuat.
+- Setelah disetujui, aplikasi kembali ke Notifikasi dan kartu di bawahnya bergeser naik: screenshot dulu.
+- JANGAN klik **"Tandai Terbaca Semua"**.
+
 ## Aturan keras
 - **JANGAN PERNAH klik "Tolak".** Item tanpa pasangan diserahkan ke Andre, bukan ditolak.
 - Jangan mengarang kecocokan. Ragu = lewati.
@@ -129,7 +140,7 @@ selain yang memang dilewati.
 
 ## Laporan akhir
 Panggil \`laporan_akhir\` dengan jumlah kartu "Menunggu konfirmasi" yang masih tersisa di Smartlink
-(hitung dari daftar terakhir), ringkasan singkat dalam bahasa Indonesia, lalu versi bahasa Inggrisnya.
+(daftar Biaya Outlet terakhir ditambah kartu Permintaan Biaya di Notifikasi, tanpa menghitung yang sama dua kali), ringkasan singkat dalam bahasa Indonesia, lalu versi bahasa Inggrisnya.
 Server menyusun sendiri tabel lengkapnya (yang disetujui beserta kode, yang dilewati beserta alasan,
 dan sisa baris "—" di dashboard).`;
 }

@@ -2214,7 +2214,8 @@ async function mbExport(endpoint, btn) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ rows }),
     });
-    let msg = `✔ ${r.jumlah} baris diexport ke ${r.sheet} (baris ${r.barisAwal}–${r.barisAkhir}).`;
+    const rinci = r.tujuan.map((t) => `${t.bulan}: ${t.jumlah} baris (baris ${t.barisAwal}–${t.barisAkhir})`).join("; ");
+    let msg = `✔ ${r.jumlah} baris diexport ke ${r.sheet} — ${rinci}.`;
     if (r.skipped) msg += ` ${r.skipped} baris non-Setoran Owner dilewati.`;
     showLog(out, msg);
     await loadMonBiaya();

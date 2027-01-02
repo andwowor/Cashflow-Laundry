@@ -96,7 +96,7 @@ Catat jumlah baris ber-`—` di awal sebagai pembanding di laporan akhir.
 Sidebar: **Keuangan › Pengeluaran Biaya › Biaya Outlet** (URL menjadi `/biaya-outlet`).
 Tunggu sampai spinner hilang — mengklik saat halaman masih memuat akan meleset ke kartu yang
 salah. Kartu berlabel **"Menunggu konfirmasi"** adalah antrean kerjanya. Filter bawaan hanya
-menampilkan bulan berjalan — biarkan apa adanya kecuali Andre minta lain.
+menampilkan bulan berjalan — biarkan apa adanya; biaya bulan sebelumnya dikerjakan lewat Langkah 6.
 
 Badge "N Tindakan butuh konfirmasi" di halaman Depan mencakup jenis tindakan lain juga, jadi
 angkanya biasanya lebih besar dari jumlah biaya outlet yang menunggu. Jangan pakai itu sebagai
@@ -168,6 +168,17 @@ Kembali ke Langkah 2 untuk kartu Menunggu konfirmasi berikutnya. Item yang dilew
 di daftar, jadi simpan daftar item yang sudah dilewati (keterangan + nominal + tanggal) supaya
 tidak diperiksa berulang. Selesai bila tidak ada lagi kartu "Menunggu konfirmasi" selain yang
 memang dilewati.
+
+## Langkah 6 — Biaya bulan sebelumnya (terlambat diinput outlet)
+
+Biaya bertanggal bulan lalu tidak tampil di daftar Biaya Outlet. Dari halaman Depan klik **Lihat** pada
+"N Tindakan butuh konfirmasi anda" (atau ikon lonceng) → halaman **Notifikasi**. Kerjakan hanya kartu
+**Permintaan Biaya** di kelompok **"Belum dibaca / Perlu Konfirmasi"** dengan Langkah 2–4 yang sama;
+tanggal tetap dari **Waktu pemakaian**. Setelah disetujui, aplikasi kembali ke Notifikasi dan kartu
+bergeser naik, jadi screenshot dulu. **Jangan** klik "Tandai Terbaca Semua".
+
+Tombol Export di Monitoring Biaya mencatat tiap biaya ke CASHFLOW DAN BIAYA bulan **tanggal biayanya**
+(31 Desember → file Desember). Setelah export, pastikan pesan hasilnya menyebut bulan yang benar.
 
 ## Aturan keras
 
