@@ -352,6 +352,7 @@ async function runDailySync(opts = {}) {
     perkamil: perkamil.laporNominal,
     kasAplikasi: { MAUMBI: apliMaumbi, PERKAMIL: apliPerkamil },
     deposit: depositTotals,
+    depositDitambahkan: effDep,
     kasAplikasiPlusDeposit: final,
     bank: Object.fromEntries(bankLabels.map((b, i) => [b, bankNominals[i]])),
     steps,

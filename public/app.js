@@ -2067,9 +2067,9 @@ $("#agent-harian").addEventListener("click", async (e) => {
     const nama = AG.data.langkah.filter((l) => pilih.includes(l.job)).map((l) => "• " + l.judul).join("\n");
     const akhir = AG.data.langkah.some((l) => l.job === "update_harian" && l.status === "siap");
     if (!nama && !akhir) return showLog(el.querySelector(".ag-galat"), "Belum ada bagian yang dicentang.", true);
-    url = "setujui"; body = { id: b.dataset.id, pilih }; tanya = `Setujui dan tulis sekarang?\n\n${nama ? nama + "\n" : ""}• Update Harian (paling akhir, deposit kedua outlet: Belum)${nama ? "\n\nPersetujuan di Smartlink tidak bisa dibatalkan." : ""}`;
+    url = "setujui"; body = { id: b.dataset.id, pilih }; tanya = `Setujui dan tulis sekarang?\n\n${nama ? nama + "\n" : ""}• Update Harian (paling akhir, deposit ditambahkan ke kas aplikasi sesuai letak dananya)${nama ? "\n\nPersetujuan di Smartlink tidak bisa dibatalkan." : ""}`;
   } else if (b.classList.contains("ag-ulangi")) {
-    url = "ulangi-update"; body = { id: b.dataset.id }; tanya = `Jalankan Update Harian tanggal ${AG.data.tanggalLabel} sekarang?\n\nDeposit kedua outlet dijawab “Belum”.`;
+    url = "ulangi-update"; body = { id: b.dataset.id }; tanya = `Jalankan Update Harian tanggal ${AG.data.tanggalLabel} sekarang?\n\nDeposit kedua outlet ditambahkan ke kas aplikasi sesuai letak dananya.`;
   } else if (b.classList.contains("ag-stop")) {
     url = "stop"; body = {}; tanya = "Hentikan agent? Yang sudah dikerjakan tetap tercatat.";
   } else return;

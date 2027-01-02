@@ -23,9 +23,10 @@ const JUDUL = {
   input_setoran: "Input Setoran Owner",
   update_harian: "Update Harian",
 };
-// Penutup wajib (Andre, 1 Jan 2027): tombol UPDATE di Beranda, deposit kedua outlet selalu dijawab "Belum".
+// Penutup wajib (Andre, 1 Jan 2027): tombol UPDATE di Beranda, deposit kedua outlet selalu
+// ditambahkan ke kas aplikasi tempat dananya berada (Andre, 2 Jan 2027; sebelumnya dijawab "Belum").
 const AKHIR = "update_harian";
-const DEPOSIT_BELUM = { depositMaumbi: false, depositPerkamil: false };
+const DEPOSIT_SUDAH = { depositMaumbi: true, depositPerkamil: true };
 // Urutan Andre (1 Jan 2027) untuk cek, tulis, dan tampilan; sesudahnya selalu Update Harian.
 const URUTAN = ["biaya", "setoran", "input_biaya", "input_setoran", "settlement", "input_kas"];
 // Saldo hanya sah dibaca pada tanggal kerjanya: mulai jam ini kas didahulukan supaya tidak terlewat tengah malam.
@@ -266,7 +267,7 @@ function siapkanAkhir(s) {
   const belum = kas.status === "siap" ? [] : kasdraf.belumTersimpan(s.tanggal);
   s.langkah[AKHIR] = belum.length
     ? { status: "gagal", pesan: `Belum bisa dijalankan: Input Kas belum tersimpan lengkap (${belum.join(", ")}).`, ringkasan: "", rincian: [] }
-    : { status: "siap", pesan: "Selalu dijalankan paling akhir. Deposit Maumbi dan Perkamil dijawab “Belum”.", ringkasan: "", rincian: [] };
+    : { status: "siap", pesan: "Selalu dijalankan paling akhir. Deposit Maumbi dan Perkamil ditambahkan ke kas aplikasi sesuai letak dananya.", ringkasan: "", rincian: [] };
 }
 
 const rp = (n) => `Rp${Number(n || 0).toLocaleString("id-ID")}`;
@@ -277,7 +278,7 @@ async function updateHarian(s) {
   Object.assign(l, { status: "berjalan", pesan: "", ringkasan: "", rincian: [] });
   simpan(s);
   try {
-    const r = await kasdraf.updateHarian(s.tanggal, DEPOSIT_BELUM);
+    const r = await kasdraf.updateHarian(s.tanggal, DEPOSIT_SUDAH);
     l.waktu = waktu();
     l.ringkasan = r.steps.join("\n");
     const nol = [["Maumbi", r.maumbi, r.kasAplikasiPlusDeposit.MAUMBI], ["Perkamil", r.perkamil, r.kasAplikasiPlusDeposit.PERKAMIL]];
@@ -287,7 +288,8 @@ async function updateHarian(s) {
         ? { status: "GAGAL", judul: `Kas tunai ${outlet} tercatat Rp0`, ket: `Laporan kas outlet tanggal ${r.tanggal} kosong atau 0, padahal kas di aplikasi ${rp(aplikasi)}. Isi laporannya, lalu tekan “Ulangi Update Harian”.` }
         : { status: "BERHASIL", judul: `Kas tunai ${outlet}`, ket: `${rp(lapor)}, tercatat tanggal ${r.tanggal}` });
     for (const x of r.steps) if (x.startsWith("⚠")) l.rincian.push({ status: "GAGAL", judul: "Sebagian tidak tertulis", ket: x.slice(1).trim() });
-    l.rincian.push({ status: "INFO", judul: "Deposit", ket: "Maumbi: belum disetor, Perkamil: belum disetor" });
+    const dep = Object.entries(r.depositDitambahkan).filter(([, n]) => n).map(([k, n]) => `Kas Aplikasi ${k} ${rp(n)}`);
+    l.rincian.push({ status: "INFO", judul: "Deposit ditambahkan", ket: dep.join(", ") || "Tidak ada" });
     const masalah = l.rincian.some((b) => b.status === "GAGAL");
     Object.assign(l, { status: masalah ? "gagal" : "selesai", pesan: masalah ? "Update Harian sudah jalan, tetapi ada yang perlu dilihat." : "" });
   } catch (e) {

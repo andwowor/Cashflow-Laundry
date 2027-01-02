@@ -255,7 +255,7 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   luar itu dilewati (konfirmasi biaya: ditahan server per KODE TRANSAKSI; robot lain: lewat prompt) dan `tanya_andre` dijawab otomatis.
   Kas ditulis dari draf bertanggal kerja: dibaca ulang setelah biaya/setoran masuk bila masih hari yang sama (saldo m-banking harus tetap sama
   dengan yang disetujui), lewat tengah malam memakai angka hasil cek. Cek sebelum 15.00 = susulan hari kemarin; kas tidak dibaca ulang.
-  Ringkasan > 1 hari tidak bisa disetujui. Langkah penutup selalu Update Harian (permintaan Andre 1 Jan 2027; `update_harian`): deposit kedua outlet "Belum", memakai tanggal kerja + CASHFLOW bulan itu, hanya bila keempat bagian kas tanggal itu tersimpan; laporan kas outlet 0 tetap ditulis tetapi diperingatkan, dan bisa diulang (`/api/agent/ulangi-update`). State: `data/agent_harian.json`; proses yang terputus restart
+  Ringkasan > 1 hari tidak bisa disetujui. Langkah penutup selalu Update Harian (permintaan Andre 1 Jan 2027; `update_harian`): deposit kedua outlet ditambahkan sesuai letak dananya (pilihan Andre 2 Jan 2027; sebelumnya "Belum"), memakai tanggal kerja + CASHFLOW bulan itu, hanya bila keempat bagian kas tanggal itu tersimpan; laporan kas outlet 0 tetap ditulis tetapi diperingatkan, dan bisa diulang (`/api/agent/ulangi-update`). State: `data/agent_harian.json`; proses yang terputus restart
   ditandai gagal, tidak diteruskan. Pembaruan aplikasi ditolak selama robot bekerja. Draf kas yang lebih lama dari simpanan Input Kas
   pada tanggal yang sama tidak pernah ditulis (`digantikan` di `src/kasdraf.js`).
 - **Kelola Bukti EDC & Kas Bank** (permintaan Andre 1 Jan 2027; `src/buktidrive.js`, `/api/bukti/{edc,bank,bank/kosongkan,kode,sambung}`):
@@ -273,4 +273,4 @@ yang meniru kondisi Mac (logo lokal + lock berubah), pakai `APP_REPO_DIR`.
   **Update Harian** (Andre, 2 Jan 2027; `KAS_APLIKASI` di `src/sync.js`): bila outlet dijawab "Sudah disetor", depositnya ditambahkan ke kas
   APLIKASI tempat dananya berada: kas tunai → INPUT LAPORAN HARIAN B4/B5, bank → B11:B14 (B10 = SUM). Kas belum dicatat → tidak ditambahkan,
   diperingatkan. `data/kas_aplikasi_deposit_state.json` menyimpan nilai terakhir yang ditulis per kas agar tidak terhitung dua kali, juga lintas
-  hari. Agent harian tetap menjawab "Belum".
+  hari. Agent harian selalu menambahkannya (pilihan Andre 2 Jan 2027).
